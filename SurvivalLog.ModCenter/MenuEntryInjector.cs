@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SurvivalLog.ModCenter;
 
@@ -67,7 +68,8 @@ internal static class MenuEntryInjector
             r =>
             {
                 if (string.IsNullOrEmpty(r) || r == "[]") return;
-                ModCenterPlugin.Log("面板消息: " + r);
+                var logged = r.Contains("MC_PREVIEW_SET") ? Regex.Replace(r, @"(""type""\s*:\s*""MC_PREVIEW_SET""\s*,\s*""key""\s*:\s*)""(?:[^""\\]|\\.)*""", @"$1""***""") : r;
+                ModCenterPlugin.Log("面板消息: " + logged);
                 ConfigBridge.EnqueueOutboxJson(r);
             });
     }

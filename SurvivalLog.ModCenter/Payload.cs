@@ -37,6 +37,8 @@ public sealed class Snapshot
             }
             sb.Append(']');
         }
+        if (!string.IsNullOrEmpty(Self?.Preview)) sb.Append(",\"preview\":").Append(JsonW.Str(Self.Preview));
+        if (Self?.Dev == true) sb.Append(",\"dev\":true");
         sb.Append("},\"mods\":[");
         for (var i = 0; i < Mods.Count; i++)
         {
@@ -60,6 +62,8 @@ public sealed class SelfInfo
 {
     public string Ver; // ModCenter 版本（csproj 单源 <Version>；由 ModCenterPlugin.Version 注入）
     public List<IcInfo> Ics; // v2.0.4：面板自身行徽标（仓库态 ↑黄/⚠橙——仓库页退役后自更新的唯一入口）；null/空不输出（协议向后兼容）
+    public string Preview;
+    public bool Dev;
 }
 
 public sealed class ModInfo
@@ -68,6 +72,7 @@ public sealed class ModInfo
     public string Name;  // 面板显示名（中文）
     public string En;    // 内部名（原型 id 的对应物，兼容短名路由）
     public string Ver;   // 插件版本（v2.0.6：详情页标题行显示；未安装/读不到 null 不输出）
+    public string Stage;
     public string Desc;  // 一句话功能简介
     public bool Enabled; // 启停状态（套件=各 mod General.Enabled；第三方=[DisabledTp] marker 取反，任务 16）
     public bool? Soft;   // 第三方软停能力（任务 16）：Tier 2 约定在场或清单 softDisable→true（套件 null 不输出）
@@ -88,6 +93,7 @@ public sealed class ModInfo
           .Append(",\"name\":").Append(JsonW.Str(Name))
           .Append(",\"en\":").Append(JsonW.Str(En));
         if (!string.IsNullOrEmpty(Ver)) sb.Append(",\"ver\":").Append(JsonW.Str(Ver)); // v2.0.6：详情页标题行版本（空不输出）
+        if (!string.IsNullOrEmpty(Stage)) sb.Append(",\"stage\":").Append(JsonW.Str(Stage));
         sb.Append(",\"desc\":").Append(JsonW.Str(Desc))
           .Append(",\"enabled\":").Append(Enabled ? "true" : "false");
         if (Soft == true) sb.Append(",\"soft\":true");       // 任务 16：软停语义标记（仅第三方输出）
@@ -324,6 +330,7 @@ public sealed class RepoRowInfo
     public bool Pending;   // 已有待生效 install/replace 意图
     public int? HttpStatus; // T16/D：仅 403（GitHub 限流）输出，供行内专门文案
     public string Notes;   // v2.2.0：远端版本发版说明（update.json.notes，CHANGELOG 节原文）；空不输出（旧源无字段，面板降级）
+    public string Stage;
 
     internal void Write(StringBuilder sb)
     {
@@ -343,6 +350,7 @@ public sealed class RepoRowInfo
         if (Pending) sb.Append(",\"pending\":true");
         if (HttpStatus == 403) sb.Append(",\"httpStatus\":403"); // T16/D：GitHub 限流专门提示
         if (!string.IsNullOrEmpty(Notes)) sb.Append(",\"notes\":").Append(JsonW.Str(Notes)); // v2.2.0：JsonW.Str 转义 "/\//换行/制表/控制字符
+        if (!string.IsNullOrEmpty(Stage)) sb.Append(",\"stage\":").Append(JsonW.Str(Stage));
         sb.Append('}');
     }
 }
@@ -414,8 +422,9 @@ public sealed class RepoData
 /// <summary>
 /// 版本台账数据（spec 2026-11-21 §6 版本自由选择，MC_VER_GET {repoKey} → MC_VER_DATA 推送体，
 /// __mcEvent 通道）：current=本地版本（_repoRows 该仓 Local；null=未安装，JSON null 同
-/// <see cref="RepoRowInfo"/>.Local 口径），versions=台账全集（<see cref="RepoClient.FetchVersions"/>
-/// 原序返回，发布侧最新在前；date/notes 可选字段缺失=null，面板降级不显示）。序列化手写
+/// <see cref="RepoRowInfo"/>.Local 口径），versions=台账全集（<see cref="RepoClient.FetchVersionsEx"/>
+/// 原序返回，发布侧最新在前；预览 mod 合并预览台账后由 VersionCatalog.SortNewestFirst 按版本
+/// 新→旧稳定排序；date/notes 可选字段缺失=null，面板降级不显示）。序列化手写
 /// StringBuilder（AOT 零反射纪律，同 <see cref="RepoData"/>）。
 /// </summary>
 public sealed class VerListData
@@ -447,13 +456,15 @@ public sealed class VerRowInfo
     public string V;
     public string Date;
     public string Notes;
+    public string Stage;
 
     internal void Write(StringBuilder sb)
     {
         sb.Append("{\"v\":").Append(JsonW.Str(V))
           .Append(",\"date\":").Append(Date == null ? "null" : JsonW.Str(Date))
-          .Append(",\"notes\":").Append(Notes == null ? "null" : JsonW.Str(Notes))
-          .Append('}');
+          .Append(",\"notes\":").Append(Notes == null ? "null" : JsonW.Str(Notes));
+        if (!string.IsNullOrEmpty(Stage)) sb.Append(",\"stage\":").Append(JsonW.Str(Stage));
+        sb.Append('}');
     }
 }
 

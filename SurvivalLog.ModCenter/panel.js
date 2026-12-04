@@ -134,8 +134,8 @@
    * 任务 16：errView=错误日志视图开着；errRows=最近 MC_ERR_DATA.rows；errSel=选中行 guid；
    * errOpen={entryIdx:true}=堆栈展开态（切选/新数据清）；gameVer=MC_ERR_DATA 附带的游戏版本
    * （复制环境头用）。 */
-  var S = { host: null, root: null, side: null, cfg: null, sub: null, toastEl: null, patchBtn: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
-  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '' };
+  var S = { host: null, root: null, side: null, cfg: null, sub: null, toastEl: null, patchBtn: null, pvBtn: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
+  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', pvOpen: false, pvMdl: false, pvWait: false, pvKey: '', pvMsg: null, pvShown: null };
   var ORD = { src: null }; // v2 任务 9：拖拽源 guid（null=无拖拽会话；T10 带出①：改存 guid 防拖拽中键盘重排错位）
   var TH = Object.create(null); // 滑条 100ms 节流句柄表
   var uninstTimer = null;       // v2 任务 10：MC_UNINST_DATA 等待超时句柄
@@ -143,6 +143,7 @@
   var verTimer = null;          // 套件名单单源任务 13：MC_VER_DATA 等待超时句柄
   var verData = null;           // 任务 13：最近版本台账 {repoKey,name,current,versions}（降级确认「返回」重渲列表用）
   var chkTimer = null;          // v3.3：MC_CHK 检查超时兜底句柄（busy 复位）
+  var pvTimer = null;
 
   var CSS = ''
     + '#__mc_overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(5,6,10,.8);}'
@@ -167,6 +168,12 @@
     + '#__mc_overlay .__mc-mod-row.__mc-off .__mc-st{background:#565d6d;}'
     + '#__mc_overlay .__mc-mod-row .__mc-nm{font-size:13.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     + '#__mc_overlay .__mc-mod-row.__mc-off .__mc-nm,#__mc_overlay .__mc-mod-row.__mc-lock .__mc-nm{color:#6b7180;}'
+    + '#__mc_overlay .__mc-tag{font-size:11px;line-height:16px;padding:0 5px;border-radius:3px;margin-left:6px;flex-shrink:0;white-space:nowrap;}'
+    + '#__mc_overlay .__mc-tag-preview{color:#e8a33d;background:rgba(232,163,61,.12);}'
+    + '#__mc_overlay .__mc-tag-dev{color:#9aa0ad;background:rgba(154,160,173,.12);}'
+    + '#__mc_overlay .__mc-nmwrap{display:flex;align-items:center;flex:1;min-width:0;}'
+    + '#__mc_overlay .__mc-mod-row .__mc-nmwrap .__mc-nm{flex:0 1 auto;}'
+    + '#__mc_overlay .__mc-mod-row.__mc-off .__mc-tag{opacity:.55;}'
     + '#__mc_overlay .__mc-tp-empty{padding:6px 10px;font-size:12px;color:#6b7180;}'
     /* 迷你开关（button；原型 span 开关改为 button 以进 clickThrough 清单） */
     + '#__mc_overlay .__mc-mini-sw{width:30px;height:17px;border-radius:9px;background:#565d6d;position:relative;cursor:pointer;flex-shrink:0;transition:.15s;border:0;appearance:none;outline:none;}'
@@ -185,6 +192,7 @@
     + '#__mc_overlay .__mc-mod-title .__mc-v{font-size:12px;color:#6b7180;font-weight:400;font-family:Consolas,monospace;}' /* v2.0.6：详情页标题行版本号（名 + 英文标识右侧） */
     + '#__mc_overlay .__mc-mod-title .__mc-vsel{display:inline-flex;align-items:center;gap:4px;background:transparent;border:1px solid #2a2f3d;border-radius:5px;padding:1px 6px;cursor:pointer;font-family:Consolas,monospace;font-size:11.5px;color:#9aa0ad;transition:.15s;}'
     + '#__mc_overlay .__mc-mod-title .__mc-vsel:hover{border-color:#e8a33d;color:#e8a33d;}'
+    + '#__mc_overlay .__mc-mod-title .__mc-vwrap{display:inline-flex;align-items:center;}'
     + '#__mc_overlay .__mc-vcaret{font-size:9px;color:#6b7180;}'
     + '#__mc_overlay .__mc-ver-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06);}' /* 版本列表行：版本/日期/使用中 + 眼睛/安装图标 */
     + '#__mc_overlay .__mc-ver-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1;}'
@@ -271,6 +279,7 @@
      * 等特异性后位覆盖回紧凑定宽（120px 来自 .__mc-ovr-add input 规则）。 */
     + '#__mc_overlay .__mc-ovr-add input{flex:0 0 auto;}'
     + '#__mc_overlay input:focus,#__mc_overlay select:focus{outline:1px solid #e8a33d;}'
+    + '#__mc_overlay input[type=text]:disabled{opacity:.5;cursor:not-allowed;}'
     + '#__mc_overlay select{background:#0f1219;border:1px solid #2a2f3d;color:#e8e6e0;border-radius:6px;padding:5px 8px;font-size:12.5px;font-family:inherit;max-width:170px;}'
     /* 底部图例 */
     + '#__mc_overlay .__mc-foot{display:flex;align-items:center;gap:18px;padding:9px 18px;border-top:1px solid #2a2f3d;background:#1d212c;font-size:12px;color:#6b7180;}'
@@ -305,6 +314,9 @@
     /* ---- v2 任务 7：通用按钮（原型 .btn/.pri/.mini；弹窗与待生效条共用，T8 仓库页复用） ---- */
     + '#__mc_overlay .__mc-btn{background:#0f1219;border:1px solid #2a2f3d;color:#9aa0ad;border-radius:7px;padding:6px 14px;font-size:12.5px;cursor:pointer;font-family:inherit;}'
     + '#__mc_overlay .__mc-btn:hover{border-color:#e8a33d;color:#e8a33d;}'
+    + '#__mc_overlay .__mc-btn.__mc-preview-on{color:#e8a33d;}'
+    + '#__mc_overlay .__mc-btn.__mc-preview-invalid,#__mc_overlay .__mc-btn.__mc-preview-invalid:hover{color:#f87171;}'
+    + '#__mc_overlay .__mc-btn.__mc-preview-invalid:hover{border-color:#f87171;}'
     + '#__mc_overlay .__mc-btn.__mc-btn-pri{border-color:rgba(232,163,61,.5);color:#e8a33d;background:rgba(232,163,61,.1);}'
     + '#__mc_overlay .__mc-btn.__mc-btn-pri:hover{background:rgba(232,163,61,.18);}'
     + '#__mc_overlay .__mc-btn:disabled{opacity:.4;cursor:not-allowed;}'
@@ -363,6 +375,10 @@
     + '#__mc_overlay .__mc-rep-hd{display:flex;gap:14px;padding:6px 12px;font-size:11px;color:#6b7180;letter-spacing:1px;}'
     + '#__mc_overlay .__mc-ok{color:#4ade80;font-size:11.5px;}'
     + '#__mc_overlay .__mc-risk{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11.5px;line-height:1.6;background:rgba(127,29,29,.18);border:1px solid rgba(248,113,113,.25);color:#fca5a5;}'
+    + '#__mc_overlay .__mc-pv-note{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11.5px;line-height:1.6;background:rgba(232,163,61,.10);border:1px solid rgba(232,163,61,.25);color:#e8a33d;}'
+    + '#__mc_overlay .__mc-pv-msg{margin-top:6px;font-size:12px;line-height:1.6;}'
+    + '#__mc_overlay .__mc-pv-err{color:#f87171;}'
+    + '#__mc_overlay .__mc-pv-warn{color:#e8a33d;}'
     + '#__mc_overlay .__mc-btn.__mc-btn-blue{border-color:rgba(96,165,250,.45);color:#60a5fa;}'
     + '#__mc_overlay .__mc-btn.__mc-btn-blue:hover{background:rgba(96,165,250,.1);}'
     + '#__mc_overlay .__mc-btn.__mc-btn-org{border-color:rgba(251,191,36,.5);color:#fbbf24;}'
@@ -485,6 +501,10 @@
       e.stopPropagation();
       openErrView(null);
     });
+    var pv = doc.createElement('button');
+    pv.type = 'button'; pv.className = '__mc-btn __mc-btn-mini __mc-preview'; pv.textContent = '\u9884\u89c8';
+    pv.setAttribute('aria-label', '\u9884\u89c8');
+    pv.addEventListener('click', function (e) { e.stopPropagation(); openPreviewModal(); });
     /* 套件名单任务 10：自更新入口迁此——自身行/页退役后头部版本区接管（可点态由 renderSub
      * 按 snap.self.ics ↑黄切换）。点击需仓库行在场（未查/失败不响应），
      * openUpdModal → MC_UPD('ModCenter') 与原行内徽标同链。 */
@@ -494,7 +514,7 @@
       var m = findMod(SELF_GUID);
       if (m) openUpdModal(m);
     });
-    head.appendChild(t); head.appendChild(sub); head.appendChild(chk); head.appendChild(errlog); head.appendChild(x);
+    head.appendChild(t); head.appendChild(sub); head.appendChild(chk); head.appendChild(errlog); head.appendChild(pv); head.appendChild(x);
 
     var body = doc.createElement('div'); body.className = '__mc-body';
     var side = doc.createElement('div'); side.className = '__mc-side'; side.id = '__mc_side';
@@ -553,7 +573,7 @@
     wireSide(side);
     wireCfg(cfg);
 
-    S.side = side; S.cfg = cfg; S.sub = sub; S.toastEl = toastEl; S.patchBtn = patchBtn; S.chkBtn = chk;
+    S.side = side; S.cfg = cfg; S.sub = sub; S.toastEl = toastEl; S.patchBtn = patchBtn; S.chkBtn = chk; S.pvBtn = pv;
     S.pendEl = pendEl; S.pendTx = pendEl.querySelector('#__mc_pend_tx'); S.mbg = mbg; S.mdl = mdl;
     return ov;
   }
@@ -665,7 +685,7 @@
   }
 
   /* mod 行 ics 容器（原型 appendRow 的 '<span class="mc-ics">' 段）：空/缺省 ics 返回 ''
-   * —— 行渲染与 v1 完全一致（快照协议向后兼容硬门槛）。v2 任务 12：w:true（停用行）→ __mc-weak。
+   * —— 行渲染与无徽标基线行一致（快照协议向后兼容硬门槛）。v2 任务 12：w:true（停用行）→ __mc-weak。
    * 实机修复：可点徽标（cf/upd）必须带 data-interactive——宿主页 clickThrough 白名单只收
    * button/input/select/a/[data-interactive] 的矩形；裸 span 靠行矩形承载时实机点击到不了
    * 徽标（v2 起的老坑，实机验证暴露：点 ⚠红 只选中行、MC_CF 不发）。无 click 纯状态徽标
@@ -683,6 +703,12 @@
         + icSvg(icIcon(ic)) + '</span>';
     }
     return h + '</span>';
+  }
+
+  function stageTagHtml(stage) {
+    if (stage === 'preview') return '<span class="__mc-tag __mc-tag-preview">\u9884\u89c8</span>';
+    if (stage === 'dev') return '<span class="__mc-tag __mc-tag-dev">\u5f00\u53d1</span>';
+    return '';
   }
 
   /* ---- v2 任务 8：仓库数据访问（repoCounts 供头部检查完成汇总 toast 用；v3 无独立仓库页） ---- */
@@ -721,7 +747,7 @@
       var m = ms[i];
       h += '<div class="__mc-mod-row' + (m.enabled ? '' : ' __mc-off')
         + (ST.sel === m.guid ? ' __mc-sel' : '') + '" data-interactive data-guid="' + esc(m.guid) + '">'
-        + '<span class="__mc-st"></span><span class="__mc-nm">' + esc(m.name) + '</span>'
+        + '<span class="__mc-st"></span><span class="__mc-nmwrap"><span class="__mc-nm" title="' + esc(m.name) + '">' + esc(m.name) + '</span>' + stageTagHtml(m.stage) + '</span>'
         + icsHtml(m)
         /* 必修 7：dll 不在场（未安装）→ 开关锁定，去仓库安装走详情页入口；
          * mcSpec 2：清单 enabled:"none" → 无总开关，行恒亮锁定（不发 MC_TOGGLE_MOD） */
@@ -1554,11 +1580,12 @@
    * 其余保持纯文本（第三方/未安装/自身不提供版本选择）。 */
   function verChipHtml(m) {
     var v = m && m.ver;
-    if (!v) return '';
+    var tag = m && m.stage === 'preview' ? stageTagHtml('preview') : '';
+    if (!v) return tag;
     var r = (m.guid === SELF_GUID || isTpMod(m)) ? null : repoRowOfGuid(m.guid);
-    if (!r) return verHtml(v);
-    return '<button type="button" class="__mc-v __mc-vsel" data-act="ver" data-guid="' + esc(m.guid)
-      + '" title="选择版本">v' + esc(v) + '<span class="__mc-vcaret">\u25be</span></button>';
+    var html = r ? '<button type="button" class="__mc-v __mc-vsel" data-act="ver" data-guid="' + esc(m.guid)
+      + '" title="选择版本">v' + esc(v) + '<span class="__mc-vcaret">\u25be</span></button>' : verHtml(v);
+    return tag ? '<span class="__mc-vwrap">' + html + tag + '</span>' : html;
   }
 
   function renderCfg() {
@@ -1992,6 +2019,109 @@
     return h;
   }
 
+  function clearPvTimer() {
+    if (pvTimer != null) { clearTimeout(pvTimer); pvTimer = null; }
+  }
+
+  function resetPreview() {
+    clearPvTimer();
+    ST.pvOpen = false; ST.pvMdl = false; ST.pvWait = false; ST.pvKey = ''; ST.pvMsg = null;
+    if (S.mdl) S.mdl.removeAttribute('aria-busy');
+  }
+
+  function previewStateOf() {
+    var se = ST.snap && ST.snap.self;
+    return se && se.preview ? se.preview : '';
+  }
+
+  function previewModalHtml() {
+    var pv = previewStateOf();
+    var h = '<h3>' + chipHtml('amber', icSvg('eye')) + '\u9884\u89c8</h3>';
+    if (pv === 'on') {
+      return h + '<div class="__mc-m-sec"><div class="__mc-m-txt"><b style="color:#e8e6e0">\u9884\u89c8\u5df2\u5f00\u542f</b>\u3002\u5217\u8868\u91cc\u5e26\u300c\u9884\u89c8\u300d\u6807\u8bb0\u7684\u5c31\u662f\u9884\u89c8\u7248\u3002</div></div>'
+        + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">\u5173\u95ed</button>'
+        + '<button type="button" class="__mc-btn __mc-btn-mini" data-pact="clear">\u5173\u95ed\u9884\u89c8</button></div>';
+    }
+    var msg = ST.pvWait ? null : (ST.pvMsg || (pv === 'invalid' ? 'invalid' : null));
+    var dis = ST.pvWait ? ' disabled' : '';
+    var warn = msg === 'failed';
+    h += '<div class="__mc-m-sec"><div class="__mc-m-txt">\u8f93\u5165\u4f5c\u8005\u53d1\u7684\u79d8\u94a5\uff0c\u5c31\u80fd\u5728\u5217\u8868\u91cc\u770b\u5230\u9884\u89c8\u7248 mod \u5e76\u66f4\u65b0\u3002<br>\u9884\u89c8\u7248\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002</div></div>'
+      + '<div class="__mc-m-sec"><input type="text" style="width:100%" placeholder="\u7c98\u8d34\u79d8\u94a5\uff08\u6ce8\u610f\u5927\u5c0f\u5199\uff09" aria-label="\u9884\u89c8\u79d8\u94a5" spellcheck="false"' + dis + ' value="' + esc(ST.pvKey) + '"'
+      + (msg ? ' aria-describedby="__mc_pv_msg"' : '') + '>'
+      + (msg
+        ? '<div class="__mc-pv-msg ' + (warn ? '__mc-pv-warn' : '__mc-pv-err') + '" id="__mc_pv_msg" role="' + (warn ? 'status' : 'alert') + '">'
+          + (warn ? '\u9a8c\u8bc1\u5931\u8d25\uff0c\u7a0d\u540e\u518d\u8bd5' : '\u79d8\u94a5\u4e0d\u5bf9\uff0c\u6838\u5bf9\u540e\u518d\u8bd5') + '</div>'
+        : '')
+      + '</div>'
+      + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close"' + dis + '>\u53d6\u6d88</button>'
+      + '<button type="button" class="__mc-btn __mc-btn-pri" data-pact="activate"' + dis + '>' + (ST.pvWait ? '\u9a8c\u8bc1\u4e2d\u2026' : '\u6fc0\u6d3b') + '</button></div>';
+    return h;
+  }
+
+  function bindPreviewModal() {
+    if (!S.mdl) return;
+    if (ST.pvWait) S.mdl.setAttribute('aria-busy', 'true');
+    else S.mdl.removeAttribute('aria-busy');
+    var inp = S.mdl.querySelector('input[type="text"]');
+    if (inp) inp.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      previewActivate();
+    });
+    var go = S.mdl.querySelector('[data-pact="activate"]');
+    if (go) go.addEventListener('click', function (e) { e.stopPropagation(); previewActivate(); });
+    var clr = S.mdl.querySelector('[data-pact="clear"]');
+    if (clr) clr.addEventListener('click', function (e) {
+      e.stopPropagation();
+      window.__mcOutbox.push({ type: 'MC_PREVIEW_CLEAR' });
+      closeModal();
+    });
+    var closes = S.mdl.querySelectorAll('[data-pact="close"]');
+    for (var i = 0; i < closes.length; i++)
+      closes[i].addEventListener('click', function (e) { e.stopPropagation(); closeModal(); });
+  }
+
+  function renderPreviewModal() {
+    if (!setModal(previewModalHtml())) return;
+    ST.pvShown = previewStateOf();
+    bindPreviewModal();
+    ST.pvMdl = true;
+  }
+
+  function previewActivate() {
+    if (ST.pvWait || !S.mdl) return;
+    var inp = S.mdl.querySelector('input[type="text"]');
+    var key = inp ? String(inp.value || '').trim() : '';
+    if (!key) return;
+    ST.pvKey = key; ST.pvWait = true; ST.pvMsg = null;
+    renderPreviewModal();
+    window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', key: key });
+    clearPvTimer();
+    pvTimer = setTimeout(function () {
+      pvTimer = null;
+      onPreviewResult({ state: 'failed' });
+    }, 10000);
+  }
+
+  function openPreviewModal() {
+    clearPvTimer();
+    ST.pvOpen = false; ST.pvWait = false; ST.pvKey = ''; ST.pvMsg = null;
+    openModal(previewModalHtml());
+    ST.pvMdl = modalOpen();
+    if (!ST.pvMdl) return;
+    ST.pvOpen = true; ST.pvShown = previewStateOf();
+    bindPreviewModal();
+  }
+
+  function onPreviewResult(ev) {
+    if (!ST.pvWait) return;
+    ST.pvWait = false; clearPvTimer();
+    if (!ST.pvMdl || !modalOpen()) { ST.pvOpen = false; return; }
+    if (ev.state === 'on') { closeModal(); return; }
+    ST.pvMsg = ev.state === 'invalid' ? 'invalid' : 'failed';
+    if (S.mdl) renderPreviewModal();
+  }
+
   /* ---- v2 任务 8：更新确认弹窗（v3 精简：版本对比一行 + 告警红字（仅异常时）+ 一句生效说明）----
    * v4.1 作者拍板：降级全面退役（C# 不再产出 downgrade 态；本地比 release tag 高=静默，
    * 只做 tag 版本比较，tag 大于本地才有更新）。D8 版本告警红字不拦截；主按钮：安装=蓝
@@ -2004,10 +2134,12 @@
   function updModalRealHtml(r) {
     var isInst = r.local == null || r.status === 'install';
     var verb = repoVerbOf(r);
+    var isPv = r.stage === 'preview';
     var h = '<h3>' + chipHtml('blue', icSvg('up')) + verb + ' \u00b7 ' + esc(r.name) + '</h3>'
       + '<div class="__mc-kv" style="padding:2px 0 0"><span class="__mc-kvv">' + esc(r.local || '\u672a\u5b89\u88c5') + '</span>'
       + '<span style="color:#6b7180">\u2192</span>'
-      + '<span class="__mc-kvv" style="color:#60a5fa;font-size:14px">' + esc(r.remote) + '</span></div>';
+      + '<span class="__mc-kvv" style="color:#60a5fa;font-size:14px">' + esc(r.remote) + '</span>' + (isPv ? stageTagHtml('preview') : '') + '</div>';
+    if (isPv) h += '<div class="__mc-pv-note">\u8fd9\u662f\u9884\u89c8\u7248\uff0c\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002</div>';
     /* v2.2.0：warn/kbw/verNote 红字与"未校验"注记随 gamekb 门退役（C# 恒空）。
      * 安装态 → 功能说明（USAGE 复用，用户自行决定是否装，G4）；更新态 → 更新内容（notes，G5）。 */
     if (isInst) h += usageIntroHtml(r.guid);
@@ -2095,7 +2227,7 @@
         + '<b style="color:#e8e6e0">' + esc(r.name) + '</b>'
         + '<span style="color:#8a90a0;font-size:11px">v' + esc(r.local || '?') + '</span>'
         + '<span style="color:#6b7180">\u2192</span>'
-        + '<span style="color:#60a5fa;font-size:12px">v' + esc(r.remote) + '</span></label>';
+        + '<span style="color:#60a5fa;font-size:12px">v' + esc(r.remote) + '</span>' + stageTagHtml(r.stage) + '</label>';
       if (r.notes) h += '<details style="margin:4px 0 0 26px"><summary style="cursor:pointer;color:#8a90a0;font-size:11px;user-select:none">\u53d1\u7248\u8bf4\u660e</summary>'
         + '<div class="__mc-md" style="padding:4px 0 2px">' + mdHtml(r.notes) + '</div></details>';
       h += '</div>';
@@ -2244,7 +2376,7 @@
       var it = d.versions[i] || {};
       var cur = d.current != null && String(it.v).toLowerCase() === String(d.current).toLowerCase();
       h += '<div class="__mc-ver-row">'
-        + '<div class="__mc-ver-main"><b style="color:#e8e6e0">v' + esc(it.v) + '</b>'
+        + '<div class="__mc-ver-main"><b style="color:#e8e6e0">v' + esc(it.v) + '</b>' + stageTagHtml(it.stage)
         + (it.date ? '<span class="__mc-ver-date">' + esc(it.date) + '</span>' : '')
         + (cur ? '<span class="__mc-ver-cur">\u2713 \u4f7f\u7528\u4e2d</span>' : '')
         + '</div><div class="__mc-ver-acts">'
@@ -2299,10 +2431,13 @@
 
   /* 降级确认（红字文案 brief 逐字口径）；「返回」回列表可重选，「仍要安装」直发（C# 只过链闸） */
   function showVerConfirm(v) {
+    var pv = false;
+    for (var i = 0; verData && i < verData.versions.length; i++)
+      if (verData.versions[i] && String(verData.versions[i].v) === String(v)) pv = verData.versions[i].stage === 'preview';
     if (!setModal('<h3>' + chipHtml('red', icSvg('warn')) + '\u5b89\u88c5\u65e7\u7248\u672c \u00b7 ' + esc(verData.name) + '</h3>'
       + '<div class="__mc-kv" style="padding:2px 0 0"><span class="__mc-kvv">' + esc(verData.current || '?') + '</span>'
       + '<span style="color:#6b7180">\u2193</span>'
-      + '<span class="__mc-kvv" style="color:#f87171;font-size:14px">' + esc(v) + '</span></div>'
+      + '<span class="__mc-kvv" style="color:#f87171;font-size:14px">' + esc(v) + '</span>' + (pv ? stageTagHtml('preview') : '') + '</div>'
       + '<div class="__mc-risk">\u65e7\u7248\u672c\u53ef\u80fd\u4e0d\u9002\u914d\u5f53\u524d\u6e38\u620f\u7248\u672c\uff0c\u5b58\u6863\u7531\u65b0\u7248\u5199\u8fc7\uff0c\u5efa\u8bae\u5148\u5907\u4efd\u5b58\u6863</div>'
       + '<div class="__mc-m-sec"><div class="__mc-m-txt">\u4e0b\u8f7d\u5e76\u6821\u9a8c\u540e\u6682\u5b58\uff0c<b style="color:#e8e6e0">\u91cd\u542f\u6e38\u620f</b>\u65f6\u81ea\u52a8\u66ff\u6362\u3002</div></div>'
       + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-mact="verback">\u8fd4\u56de</button>'
@@ -2363,6 +2498,7 @@
 
   function setModal(html) {
     if (!S.mdl || !S.mbg || !S.mbg.isConnected) return false;
+    ST.pvMdl = false;
     S.mdl.innerHTML = html;
     var closes = S.mdl.querySelectorAll('[data-mact="close"]');
     for (var i = 0; i < closes.length; i++)
@@ -2381,6 +2517,7 @@
     ST.cfGuid = null; clearCfTimer(); // v2 任务 11：关弹窗=放弃未到的冲突详情（防陈旧回包误渲染）
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12：碰撞汇总弹窗态随关清
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13：版本列表等待随关清（防陈旧回包误渲染）
+    resetPreview();
   }
 
   function modalOpen() {
@@ -2930,20 +3067,29 @@
    * ics.tip，点击路由在 build() 的 sub 监听；仓库行未命中时仍显示但不响应）。 */
   function renderSub() {
     var se = ST.snap.self;
+    var dev = se.dev ? ' \u00b7 \u5f00\u53d1' : '';
     var up = null;
     if (se.ics) for (var i = 0; i < se.ics.length; i++)
       if (se.ics[i] && se.ics[i].k === 'yellow') { up = se.ics[i]; break; }
     if (up) {
-      S.sub.textContent = 'v' + se.ver + ' \u2192 \u53ef\u66f4\u65b0';
+      S.sub.textContent = 'v' + se.ver + ' \u2192 \u53ef\u66f4\u65b0' + dev;
       S.sub.title = up.tip || '';
       S.sub.className = '__mc-sub __mc-sub-upd';
       S.sub.setAttribute('data-interactive', ''); // div 非原生可点元素，进宿主页 clickThrough 白名单
     } else {
-      S.sub.textContent = 'v' + se.ver + ' \u00b7 \u591a\u6570\u6539\u52a8\u5373\u65f6\u751f\u6548';
+      S.sub.textContent = 'v' + se.ver + ' \u00b7 \u591a\u6570\u6539\u52a8\u5373\u65f6\u751f\u6548' + dev;
       S.sub.title = '';
       S.sub.className = '__mc-sub';
       S.sub.removeAttribute('data-interactive');
     }
+    if (!S.pvBtn) return;
+    var cls = '', txt = '\u9884\u89c8';
+    if (se.preview === 'on') { cls = ' __mc-preview-on'; txt = '\u9884\u89c8\u5df2\u5f00\u542f'; }
+    else if (se.preview === 'invalid') { cls = ' __mc-preview-invalid'; txt = '\u9884\u89c8\u5df2\u5931\u6548'; }
+    S.pvBtn.textContent = txt;
+    S.pvBtn.className = '__mc-btn __mc-btn-mini __mc-preview' + cls;
+    if (cls) S.pvBtn.removeAttribute('aria-label');
+    else S.pvBtn.setAttribute('aria-label', '\u9884\u89c8');
   }
 
   function renderAll() {
@@ -2961,6 +3107,7 @@
     ST.snap = snapshot;
     if (ST.sel == null && snapshot && snapshot.mods && snapshot.mods.length) ST.sel = snapshot.mods[0].guid;
     renderAll();
+    if (ST.pvOpen && ST.pvMdl && !ST.pvWait && modalOpen() && previewStateOf() !== ST.pvShown) { ST.pvMsg = null; renderPreviewModal(); }
   };
 
   /* ---- v2 任务 8：MC_DL 进度 → 仓库行按钮就地态 + 弹窗进度条（弹窗不重建，裁定 6） ---- */
@@ -2988,7 +3135,7 @@
     /* MC_SET_OK 不二次 toast：改值瞬间已按徽标 toast，OK 回执仅落 __mcLastEvent 供断言 */
     /* C# 推送 toast（v4：带 badge 生效标识；small 给定则作小行，配色/停留随 badge） */
     if (event && event.type === 'MC_TOAST') {
-      toastRaw(event.main || '', event.small || '', event.badge);
+      if (!(ST.pvMdl && (event.main === '\u9884\u89c8\u5df2\u5f00\u542f' || event.main === '\u79d8\u94a5\u4e0d\u5bf9'))) toastRaw(event.main || '', event.small || '', event.badge);
       /* v2 任务 10：卸载明细等待期间到达的 toast = C# 拒绝路径（如"不在链上"）——撤掉
        * 等待壳，避免 5s 后显示误导性的"明细读取超时"。 */
       if (ST.uninstGuid != null) {
@@ -3040,6 +3187,7 @@
     if (event && event.type === 'MC_UNINST_DATA') onUninstData(event);
     /* 套件名单单源任务 13：版本台账（MC_VER_DATA）→ 占位壳换版本列表 */
     if (event && event.type === 'MC_VER_DATA') onVerData(event);
+    if (event && event.type === 'MC_PREVIEW_RESULT') onPreviewResult(event);
     /* v2 任务 11：冲突详情（MC_CF_DATA）→ 占位壳换真卡片（L1 卡片 + L3 同域卡） */
     if (event && event.type === 'MC_CF_DATA') onCfData(event);
     /* 任务 16：错误日志数据（MC_ERR_DATA）——存 ST.errRows/gameVer；错误视图开着才重绘
@@ -3105,6 +3253,7 @@
     ST.cfGuid = null; clearCfTimer();         // v2 任务 11：冲突详情等待随面板拆终止
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13：版本列表等待随面板拆终止
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12：碰撞汇总弹窗态随面板拆清
+    resetPreview();
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16：错误视图随面板拆复位（重开经头部按钮重拉）
     ORD.src = null; // v2 任务 9：面板拆=拖拽会话终止（重开面板需重新 dragstart）
     if (el.isConnected && el.parentNode) el.parentNode.removeChild(el);
@@ -3149,6 +3298,7 @@
     ST.cfGuid = null; clearCfTimer();         // v2 任务 11
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12
+    resetPreview();
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16
     ORD.src = null; // v2 任务 9
     for (var id in TH) if (TH[id] && TH[id].timer != null) clearTimeout(TH[id].timer);

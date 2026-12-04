@@ -27,7 +27,7 @@ namespace SurvivalLog.ModCenter;
 /// v2 生命周期任务 8：更新链——触发点两处（作者拍板，替代旧"面板打开自动查"）：启动 +10s
 /// 预检一轮（Pump _bootDone，面板没开也跑）+ MC_CHK 手动刷新（60 秒冷却；MC_REPO_GET{force}
 /// 保留兼容）→ 后台 fetch（v2.4.0 名单驱动 COS-only：1 次拉桶根 suite.json；成功按新名单
-/// SuiteRoster.BuildRows 建行 + 收割时 ApplyFromFetch 更名单缓存；失败用缓存名单重建 +
+/// SuiteRoster.BuildRows 建行 + 收割时 Apply 更名单缓存；失败用缓存名单重建 +
 /// FetchFailed"使用上次结果"——逐仓 GitHub 补查/403 限流分支随名单单源退役，见
 /// RepoClient.FetchSuite）+ RepoDecision.Build（主线程收割推 MC_REPO_DATA +
 /// 快照侧栏 ↑黄 徽标）；MC_UPD/MC_INST 确认后走**串行**下载链（后台：下载（进度
@@ -57,7 +57,7 @@ namespace SurvivalLog.ModCenter;
 /// MC_CF_DATA {guid,cards[]}（L1 cards + L2 碰撞卡，面板照原型 cfHtml 渲染）。快照 ics 与
 /// 弹窗卡片共用 EntriesFor，杜绝两处口径漂移（L3 同域提示随静态域表退役删除，v2.4.0）。
 /// 版本自由选择（spec 2026-11-21 §6）：MC_VER_GET {repoKey} → 版本台账缓存（VersionCatalog，
-/// 任务 11）命中即回 MC_VER_DATA（current=_repoRows 该仓 Local），未命中后台 FetchVersions
+/// 任务 11）命中即回 MC_VER_DATA（current=_repoRows 该仓 Local），未命中后台 FetchVersionsEx
 /// 拉 versions.json，成功 Put 后主线程回推（失败 toast，不炸）；MC_UPD_VER {repoKey,version}
 /// 台账必须命中（未命中="版本列表过期，重新打开"）+ 行取 _repoRows + 只过 RepoBlocked（待生效/
 /// 链闸——显式版本允许降级/同版重装，方向闸不参与）→ StartRepoChainJobs 显式 job
@@ -110,7 +110,10 @@ internal static class ConfigBridge
         public List<VersionInfo> Versions;        // 6（spec 2026-11-21 §6：成功=台账全集；null=失败，收割侧只 toast）
         public List<RepoRow> Rows;                // 1
         public Dictionary<string, RepoClient.UpdateInfo> Infos; // 1（repoKey → 名单行；下载链直用）
-        public List<RepoClient.UpdateInfo> Entries; // 1：本轮名单条目（成功=新拉，成功轮 ApplyFromFetch；失败轮 null 不动缓存）
+        public List<RepoClient.UpdateInfo> Entries; // 1：本轮名单条目（成功=新拉，成功轮 Apply；失败轮 null 不动缓存）
+        public List<RepoClient.UpdateInfo> Preview;
+        public int PreviewStatus;
+        public string PreviewHash;
         public bool FetchFailed;                  // 1：suite.json 拉取失败（行=缓存名单重建，"使用上次结果"）
         public bool Manual;                       // 1：v2.2.0 手动检查轮（收割后推 MC_UPDATES_READY）；预检 false
         public string RepoKey;                    // 2/3
@@ -128,6 +131,8 @@ internal static class ConfigBridge
     private static readonly Dictionary<string, RepoClient.UpdateInfo> _repoInfos = new(StringComparer.Ordinal); // repoKey → fetch 结果（下载链直用，不二次 fetch）
     private static long _repoLastCheck;          // 上次完成一轮检查的 Unix 毫秒；0=从未
     private static bool _repoFetching;           // 后台 fetch 在跑（面板行"检查中…"）
+    private static bool _previewActivating;
+    private static bool _previewRefetch;
     private static bool _repoChain;              // 下载链串行闸（一次一仓，绝不并发）
     private static readonly HashSet<string> _chainGuids = new(StringComparer.OrdinalIgnoreCase); // 当前链覆盖的 guid（卸载竞态闸，必修 1）
     private static string _repoFetchError;       // 上一轮 fetch 异常（Kind5）/拉取失败（Kind1 FetchFailed）；成功轮清（入口卡失败态，必修 8）
@@ -162,7 +167,17 @@ internal static class ConfigBridge
             // v2.0.4：自身行也挂仓库态徽标——仓库页 v3 退役后 ↑黄 徽标是更新唯一入口，而自身
             // 不出套件配置页（名单成员才有页）又被 TpExempt 排除在 tp 外，只能经 self.ics 落到
             // 面板自身行（panel.js SELF_GUID 路由 → MC_UPD('ModCenter') 自更新链）。
-            Self = new SelfInfo { Ver = ModCenterPlugin.Version, Ics = RepoIcsOf(ModCenterPlugin.Guid, repoPend) },
+            Self = new SelfInfo
+            {
+                Ver = ModCenterPlugin.Version, Ics = RepoIcsOf(ModCenterPlugin.Guid, repoPend),
+                Preview = PreviewChannel.State switch
+                {
+                    PreviewState.On => "on",
+                    PreviewState.Invalid => "invalid",
+                    _ => null,
+                },
+                Dev = PreviewChannel.DevChannel,
+            },
             // T16 I-2：缺壳 → 面板顶部告警（更新/卸载/排序/停用全部不会执行）
             ShellWarn = ModCenterPlugin.ShellMissing
                 ? "启动清理组件缺失（patchers\\MCShell.dll）：更新/安装/卸载/停用/排序不会生效。请用安装器或完整包补装。"
@@ -223,6 +238,8 @@ internal static class ConfigBridge
                     if (man.Enabled != null && man.Enabled.None) mi.NoToggle = true;
                 }
             }
+            if (orig.Dev) mi.Stage = "dev";
+            else if (SuiteRoster.TryGetByGuid(mm.Guid, out var re)) mi.Stage = re.Stage;
             // v4 三标记（作者拍板）：⚠红=确定不可用（L1 严重冲突）、⚠橙=其余一切告警
             // （L2 碰撞/L3 叠加/版本不符）、↑黄=仅有新版本；↓/⊘/⟳/蓝 退役（待生效只留底条）。
             // 未安装（dll 不在场）实机反馈修正：不挂 ⚠红——主动卸载不是故障，行内锁定开关
@@ -257,6 +274,22 @@ internal static class ConfigBridge
             if (!seen.Add(guid)) continue; // suite.json 重复行（同 GUID）只出一条侧栏行
             yield return new MetaMod { Guid = guid, Name = SuiteRoster.DisplayOf(e), En = e.Mod, Desc = e.Summary ?? "" };
         }
+        if (PreviewChannel.DevChannel)
+            foreach (var info in LoadedPlugins())
+            {
+                var md = info?.Metadata;
+                if (md == null || string.IsNullOrEmpty(md.GUID) || info.Instance == null) continue;
+                if (!IsDevMod(md.GUID, md.Name) || !seen.Add(md.GUID)) continue;
+                var man = ThirdParty.ManifestOf(info);
+                yield return new MetaMod
+                {
+                    Guid = md.GUID,
+                    Name = string.IsNullOrEmpty(man?.Display) ? md.Name : man.Display,
+                    En = string.IsNullOrEmpty(man?.En) ? md.Name : man.En,
+                    Desc = man?.Summary ?? "",
+                    Dev = true,
+                };
+            }
         if (SuiteRoster.Ready) yield break; // 名单就绪 = 唯一成员源，绝不做清单补偿（spec §4）
         foreach (var info in LoadedPlugins())
         {
@@ -276,6 +309,13 @@ internal static class ConfigBridge
             };
         }
     }
+
+    private static bool IsDevMod(string guid, string name) =>
+        !string.IsNullOrEmpty(guid)
+        && guid.StartsWith("com.local.survivallog.", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(guid, ModCenterPlugin.Guid, StringComparison.OrdinalIgnoreCase)
+        && !IsProbeName(name)
+        && !SuiteRoster.TryGetByGuid(guid, out _);
 
     /// <summary>
     /// 写一项：guid 可用完整 GUID 或短名（en，大小写不敏感，如 'RobotSpeed'）；
@@ -520,6 +560,7 @@ internal static class ConfigBridge
                 var md = info?.Metadata;
                 if (md == null || string.IsNullOrEmpty(md.GUID) || info.Instance == null) continue;
                 if (TpExempt(md.GUID, md.Name)) continue;
+                if (PreviewChannel.DevChannel && IsDevMod(md.GUID, md.Name)) continue;
                 // 任务 9：名单不可用时自报套件的 mod 由 EnumeratePageMods 补偿进套件区（spec §4 降级分流排他），
                 // 此处只跳过三方区显示——不改 TpExempt（FindTp 复用它做写路由，豁免会让补偿行 set/toggle 无处落键）
                 if (!SuiteRoster.Ready && ThirdParty.DeclaresSuite(info)) continue;
@@ -1302,17 +1343,16 @@ internal static class ConfigBridge
         return true;
     }
 
-    /// <summary>起一轮后台 fetch：本地版本捕获/名单行/游戏基线主线程取好（IL2CPP/文件通道契约），
-    /// _repoFetching 置位即推 checking 快照（fetch 期间 _repoRows 保持旧值，后台建自己的行集，
-    /// 完成后主线程整体替换——零跨线程行读写）。异常路径经 Kind 5 收尾复位检查锁（T8 遗留修①）。
-    /// v2.4.0 名单驱动（COS-only）：后台 1 次 FetchSuite 拉桶根 suite.json——成功按新名单建行
-    /// （Entries 随队列回主线程 ApplyFromFetch）；失败用 SuiteRoster 缓存名单重建（无缓存=空表）
-    /// 并标 FetchFailed（"使用上次结果"）。v2.2.0：manual=手动检查轮（收割后推 MC_UPDATES_READY
-    /// 可用更新列表）；预检传 false。</summary>
+    /// <summary>起一轮后台 fetch：游戏基线主线程先取好（文件通道，结果缓存），
+    /// _repoFetching 置位即推 checking 快照（fetch 期间 _repoRows 保持旧值，后台只拉取不建行，
+    /// 收割时主线程按当前名单建行整体替换——零跨线程行读写）。异常路径经 Kind 5 收尾复位检查锁（T8 遗留修①）。
+    /// v2.4.0 名单驱动（COS-only）：后台 1 次 FetchSuite 拉桶根 suite.json（Entries 随队列回主线程
+    /// Apply）；失败轮名单缓存不动、标 FetchFailed（"使用上次结果"）。v2.2.0：manual=手动检查轮
+    /// （收割后推 MC_UPDATES_READY 可用更新列表）；预检传 false。</summary>
     private static void StartRepoFetch(bool manual)
     {
-        var localVers = RepoDecision.CaptureLocalVersions(); // 主线程（IL2CPPChainloader 契约）
-        var local = GameVersion.ReadCached() ?? GameVersion.ReadLocal(); // 文件通道线程无关，结果缓存
+        _ = GameVersion.ReadCached() ?? GameVersion.ReadLocal(); // 文件通道线程无关，结果缓存
+        var previewHash = PreviewChannel.Enabled ? PreviewChannel.KeyHashOf(PreviewChannel.Key) : null;
         _repoFetching = true;
         PushRepoData();
         System.Threading.Tasks.Task.Run(async () =>
@@ -1321,21 +1361,19 @@ internal static class ConfigBridge
             {
                 var suite = await RepoClient.FetchSuite();
                 var failed = suite.Suite == null; // CosBase 未配/网络/解析/零行（warn 已留 RepoClient）
-                // 失败兜底 = SuiteRoster 缓存名单快照（无缓存=空表；拷贝防枚举中名单被收割侧换掉），
-                // 行/Infos 全由本轮 entries 重建（成功=新名单，失败=缓存名单，同一 BuildRows 纯函数）。
-                var entries = failed
-                    ? new List<RepoClient.UpdateInfo>(SuiteRoster.Entries)
-                    : suite.Suite;
-                if (failed) Log("repo fetch: 失败（status=" + suite.Status + "），缓存名单 " + entries.Count + " 行兜底");
+                var entries = failed ? null : suite.Suite; // 失败轮不动缓存（收割侧只对成功轮 Apply）
+                // 失败兜底 = SuiteRoster 缓存名单（无缓存=空表）；行/Infos 由收割侧按当前名单重建
+                // （成功=新名单，失败=缓存名单，同一 BuildRows 纯函数）。
+                RepoClient.PreviewResult preview = null;
+                if (!failed && previewHash != null) preview = await RepoClient.FetchPreview(previewHash);
+                if (failed) Log("repo fetch: 失败（status=" + suite.Status + "），缓存名单 " + SuiteRoster.Entries.Count + " 行兜底");
                 else Log("repo fetch: 名单 " + entries.Count + " 行");
-                var rows = SuiteRoster.BuildRows(entries, localVers);
-                var infos = new Dictionary<string, RepoClient.UpdateInfo>(StringComparer.Ordinal);
-                foreach (var e in entries) infos[e.Mod] = e; // 名单行即下载链数据源（AssetUrl 已是桶内直连）
-                RepoDecision.Build(rows, local); // 纯函数，后台可调
                 RepoQueue.Enqueue(new RepoUi
                 {
-                    Kind = 1, Rows = rows, Infos = infos,
-                    Entries = failed ? null : entries, // 失败轮不动缓存（收割侧只对成功轮 ApplyFromFetch）
+                    Kind = 1, Entries = entries,
+                    Preview = preview != null && preview.Status == 200 ? preview.Suite : null,
+                    PreviewStatus = preview?.Status ?? 0,
+                    PreviewHash = preview != null ? previewHash : null,
                     FetchFailed = failed, Manual = manual,
                 });
             }
@@ -1345,6 +1383,31 @@ internal static class ConfigBridge
                 RepoQueue.Enqueue(new RepoUi { Kind = 5, Err = e.GetType().Name + ": " + e.Message });
             }
         });
+    }
+
+    private static void HandlePreviewSet(string key)
+    {
+        key = key?.Trim();
+        if (string.IsNullOrEmpty(key)) { HandlePreviewClear(); return; }
+        PreviewChannel.Activate(key);
+        VersionCatalog.Clear();
+        _previewActivating = true;
+        if (_repoFetching) _previewRefetch = true;
+        else StartRepoFetch(false);
+    }
+
+    private static void HandlePreviewClear()
+    {
+        PreviewChannel.Clear();
+        SuiteRoster.ClearPreview();
+        VersionCatalog.Clear();
+        _repoRows = RepoDecision.Build(SuiteRoster.BuildRows(SuiteRoster.Entries, RepoDecision.CaptureLocalVersions()));
+        _repoInfos.Clear();
+        foreach (var e in SuiteRoster.Entries) _repoInfos[e.Mod] = e;
+        _previewActivating = false;
+        McToast("已关闭预览", "info");
+        PushRender(BuildSnapshot().ToJson());
+        PushRepoData();
     }
 
     /// <summary>确认更新/安装（MC_UPD/MC_INST {repoKey}）。下载串行闸 _repoChain。
@@ -1404,20 +1467,49 @@ internal static class ConfigBridge
     }
 
     /// <summary>版本列表拉取（spec 2026-11-21 §6，MC_VER_GET {repoKey}）：<see cref="VersionCatalog"/>
-    /// 命中即回 MC_VER_DATA（current 取 _repoRows 该仓 Local）；未命中后台 <see cref="RepoClient.FetchVersions"/>
-    /// （versions.json 1 次直拉，线程纪律同 FetchSuite），Kind 6 回主线程 Put + 回推（失败 toast，不炸不重试）。</summary>
+    /// 命中即回 MC_VER_DATA（current 取 _repoRows 该仓 Local）；未命中后台 <see cref="RepoClient.FetchVersionsEx"/>
+    /// （versions.json 1 次直拉，预览 mod 另拉预览台账 1 次、合并后按版本新→旧稳定排序，线程纪律同 FetchSuite），
+    /// Kind 6 回主线程 Put + 回推（失败 toast，不炸不重试）。</summary>
     private static void HandleVerGet(string repoKey)
     {
         if (string.IsNullOrEmpty(repoKey)) return;
         if (VersionCatalog.TryGet(repoKey, out var cached)) { PushVerData(repoKey, cached); return; }
+        var root = SuiteRoster.TryGetByRepo(repoKey, out var re) && re?.Stage == "preview" && PreviewChannel.Enabled
+            ? RepoClient.PreviewRootOf(PreviewChannel.KeyHashOf(PreviewChannel.Key))
+            : null;
         System.Threading.Tasks.Task.Run(async () =>
         {
             try
             {
-                var versions = await RepoClient.FetchVersions(repoKey); // 内部全 catch，失败=null
-                RepoQueue.Enqueue(new RepoUi { Kind = 6, RepoKey = repoKey, Versions = versions });
+                var pub = await RepoClient.FetchVersionsEx(repoKey); // 内部全 catch，失败=Status 0
+                if (pub.Status == 404 && root != null) pub.Versions = new List<VersionInfo>();
+                else if (pub.Status != 200)
+                {
+                    RepoQueue.Enqueue(new RepoUi { Kind = 6, RepoKey = repoKey });
+                    return;
+                }
+                var list = pub.Versions;
+                if (root != null)
+                {
+                    var pv = await RepoClient.FetchVersionsEx(repoKey, root);
+                    if (pv.Status == 200)
+                    {
+                        list = new List<VersionInfo>(pv.Versions.Count + pub.Versions.Count);
+                        foreach (var v in pv.Versions)
+                            if (!pub.Versions.Exists(p => string.Equals(p.Version, v.Version, StringComparison.OrdinalIgnoreCase)))
+                                list.Add(v);
+                        list.AddRange(pub.Versions);
+                    }
+                    else if (pv.Status != 404)
+                    {
+                        RepoQueue.Enqueue(new RepoUi { Kind = 6, RepoKey = repoKey });
+                        return;
+                    }
+                    list = VersionCatalog.SortNewestFirst(list);
+                }
+                RepoQueue.Enqueue(new RepoUi { Kind = 6, RepoKey = repoKey, Versions = list });
             }
-            catch (Exception e) // 理论不可达（FetchVersions 不抛）；兜底防任务孤儿（面板重开可重试）
+            catch (Exception e) // 理论不可达（FetchVersionsEx 不抛）；兜底防任务孤儿（面板重开可重试）
             {
                 Log("warn fetch versions 异常: " + repoKey + " " + e.GetType().Name + ": " + e.Message);
                 RepoQueue.Enqueue(new RepoUi { Kind = 6, RepoKey = repoKey });
@@ -1608,14 +1700,63 @@ internal static class ConfigBridge
         switch (ui.Kind)
         {
             case 1:
-                // v2.4.0：成功轮先整体替换名单缓存（ApplyFromFetch 落 suite-cache.json）；
+                // v2.4.0：成功轮先整体替换名单缓存（Apply 落 suite-cache.json）；
                 // 失败轮（FetchFailed）传 null 不覆盖——保留旧缓存等下次成功。
                 if (!ui.FetchFailed)
-                    SuiteRoster.ApplyFromFetch(ui.Entries);
+                {
+                    var keyChanged = ui.PreviewStatus != 0 && PreviewChannel.Enabled
+                        && ui.PreviewHash != PreviewChannel.KeyHashOf(PreviewChannel.Key);
+                    List<RepoClient.UpdateInfo> preview;
+                    if (keyChanged)
+                    {
+                        preview = new List<RepoClient.UpdateInfo>(SuiteRoster.PreviewEntries);
+                        _previewRefetch = true;
+                    }
+                    else
+                    {
+                        preview = ui.PreviewStatus == 200 ? ui.Preview
+                            : ui.PreviewStatus == 404 ? null
+                            : new List<RepoClient.UpdateInfo>(SuiteRoster.PreviewEntries);
+                        if (!PreviewChannel.Enabled && ui.PreviewStatus != 0) preview = null;
+                    }
+                    SuiteRoster.Apply(ui.Entries, preview);
+                    if (ui.PreviewStatus != 0) VersionCatalog.Clear();
+                    var activationRound = !keyChanged && _previewActivating && ui.PreviewHash != null
+                        && (ui.PreviewStatus == 200 || ui.PreviewStatus == 404);
+                    if (!keyChanged && ui.PreviewStatus != 0 && PreviewChannel.Enabled)
+                    {
+                        var old = PreviewChannel.State;
+                        if (ui.PreviewStatus == 200)
+                        {
+                            if (PreviewChannel.SetState(PreviewState.On)) VersionCatalog.Clear();
+                            if (activationRound)
+                                McToast("预览已开启", "info", "列表里带「预览」标记的是预览版");
+                        }
+                        else
+                        {
+                            if (PreviewChannel.SetState(PreviewState.Invalid)) VersionCatalog.Clear();
+                            if (_previewActivating) McToast("秘钥不对", "err", "核对后再试");
+                            else if (old == PreviewState.On)
+                                McToast("预览秘钥已失效", "err", "只显示正式版；可点右上角「预览」重新输入");
+                        }
+                    }
+                    if (activationRound)
+                    {
+                        PushEvent("{\"type\":\"MC_PREVIEW_RESULT\",\"state\":"
+                            + JsonW.Str(ui.PreviewStatus == 200 ? "on" : "invalid") + "}");
+                        _previewActivating = false;
+                    }
+                    else if (_previewActivating && ui.PreviewHash != null && ui.PreviewStatus == 0)
+                        PushEvent("{\"type\":\"MC_PREVIEW_RESULT\",\"state\":\"failed\"}");
+                }
+                else if (_previewActivating)
+                    PushEvent("{\"type\":\"MC_PREVIEW_RESULT\",\"state\":\"failed\"}");
+                ui.Rows = RepoDecision.Build(SuiteRoster.BuildRows(SuiteRoster.Entries, RepoDecision.CaptureLocalVersions()));
+                ui.Infos = new Dictionary<string, RepoClient.UpdateInfo>(StringComparer.Ordinal);
+                foreach (var e in SuiteRoster.Entries) ui.Infos[e.Mod] = e;
                 _repoRows = ui.Rows;
                 _repoInfos.Clear();
-                if (ui.Infos != null)
-                    foreach (var kv in ui.Infos) _repoInfos[kv.Key] = kv.Value;
+                foreach (var kv in ui.Infos) _repoInfos[kv.Key] = kv.Value;
                 _repoLastCheck = NowMs;
                 _repoFetching = false;
                 _repoFetchError = ui.FetchFailed ? "检查失败，使用上次结果" : null; // 失败轮入口卡可重试（必修 8 语义）
@@ -1634,14 +1775,20 @@ internal static class ConfigBridge
                     var upd = new UpdatesReady();
                     foreach (var r in ui.Rows)
                         if (r.State == RepoState.Update && !pend.Contains(r.Guid.ToLowerInvariant())
-                            && ui.Infos != null && ui.Infos.ContainsKey(r.RepoKey))
+                            && ui.Infos.ContainsKey(r.RepoKey))
                             upd.Rows.Add(new RepoRowInfo
                             {
                                 Name = r.Name, Status = r.Status, Local = r.Local, Remote = r.Remote,
                                 RepoKey = r.RepoKey, Guid = r.Guid,
                                 Notes = ui.Infos[r.RepoKey].Notes,
+                                Stage = r.Stage,
                             });
                     if (upd.Rows.Count > 0) PushEvent(upd.ToJson());
+                }
+                if (_previewRefetch)
+                {
+                    _previewRefetch = false;
+                    StartRepoFetch(false);
                 }
                 break;
             case 2:
@@ -1654,7 +1801,7 @@ internal static class ConfigBridge
                 if (ui.Ok)
                 {
                     var name = ui.Row.Name;
-                    var to = ui.Info.Version;
+                    var to = ui.Row.Stage == "preview" ? ui.Info.Version + "（预览）" : ui.Info.Version;
                     try
                     {
                         // 终审必修 1：写 op 前复查 delete 意图（下载期间用户卸载同一 mod 的
@@ -1712,6 +1859,11 @@ internal static class ConfigBridge
                 _repoFetchError = ui.Err ?? "未知异常"; // 入口卡"检查失败（点击重试）"（必修 8）
                 PushRepoData();
                 McToast("检查失败", "err", (ui.Err ?? "网络或仓库问题") + "，稍后再试");
+                if (_previewRefetch)
+                {
+                    _previewRefetch = false;
+                    StartRepoFetch(false);
+                }
                 break;
             case 6: // 版本台账后台拉取收割（spec 2026-11-21 §6，MC_VER_GET）：成功 Put 进会话缓存
                 //（面板下次打开即缓存命中）+ 回推 MC_VER_DATA；失败只 toast（面板重开版本列表可重试），不炸不重试
@@ -1748,6 +1900,7 @@ internal static class ConfigBridge
                     Pending = pend.Contains(r.Guid.ToLowerInvariant()),
                     HttpStatus = r.HttpStatus, // T16/D：403 限流行内专门提示
                     Notes = _repoInfos.TryGetValue(r.RepoKey, out var ni) ? ni.Notes : null, // v2.2.0：远端发版说明（旧源无 = null）
+                    Stage = r.Stage,
                 });
             // 终审必修 8：全失败（12 行 Remote 皆 null）或 fetch 异常 → 入口卡"检查失败（点击重试）"；
             // 行级"检查失败"由 Remote=null 渲染，不受影响。
@@ -1762,7 +1915,8 @@ internal static class ConfigBridge
     }
 
     /// <summary>推 MC_VER_DATA（__mcEvent 通道，spec 2026-11-21 §6）：repoKey + current（_repoRows
-    /// 该仓 Local，null=未安装——行不在/从未查过同为 null）+ versions（台账全集，发布侧最新在前）。</summary>
+    /// 该仓 Local，null=未安装——行不在/从未查过同为 null）+ versions（台账全集，发布侧最新在前；
+    /// 预览 mod 的预览行排在前）。</summary>
     private static void PushVerData(string repoKey, List<VersionInfo> versions)
     {
         var d = new VerListData { RepoKey = repoKey };
@@ -1770,7 +1924,7 @@ internal static class ConfigBridge
             foreach (var r in _repoRows)
                 if (string.Equals(r.RepoKey, repoKey, StringComparison.OrdinalIgnoreCase)) { d.Current = r.Local; break; }
         foreach (var v in versions)
-            d.Versions.Add(new VerRowInfo { V = v.Version, Date = v.Date, Notes = v.Notes });
+            d.Versions.Add(new VerRowInfo { V = v.Version, Date = v.Date, Notes = v.Notes, Stage = v.Stage });
         PushEvent(d.ToJson());
     }
 
@@ -2672,6 +2826,12 @@ internal static class ConfigBridge
                             break;
                         case "MC_UPD_VER":
                             HandleUpdVer(GetStr(el, "repoKey"), GetStr(el, "version"));
+                            break;
+                        case "MC_PREVIEW_SET":
+                            HandlePreviewSet(GetStr(el, "key"));
+                            break;
+                        case "MC_PREVIEW_CLEAR":
+                            HandlePreviewClear();
                             break;
                         // v2 任务 9：加载排序模式（进模式拉序 / 保存顺序覆盖——校验+整替在专门节）
                         case "MC_ORDER_GET":

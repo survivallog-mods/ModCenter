@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SurvivalLog.ModCenter;
 
 /// <summary>
 /// 版本台账会话缓存（spec 2026-11-21 §6 版本自由选择）：repoKey → 该仓
-/// <see cref="VersionInfo"/> 列表（<see cref="RepoClient.FetchVersions"/> 后台拉取成功后
+/// <see cref="VersionInfo"/> 列表（<see cref="RepoClient.FetchVersionsEx"/> 后台拉取成功后
 /// 由主线程收割 <see cref="Put"/> 入驻）。会话级即失缓存：不落盘（版本弹窗按需拉取，
 /// 失败 null 由面板提示重试，无跨会话兜底语义）；同 key 重复 Put 整体覆盖旧表。
 /// 线程纪律：主线程唯一读写（RepoQueue 收割上下文，同 <see cref="SuiteRoster"/>）；
@@ -29,6 +30,20 @@ internal static class VersionCatalog
     {
         if (string.IsNullOrEmpty(repoKey) || list == null) return;
         _map[repoKey] = list;
+    }
+
+    public static void Clear() => _map.Clear();
+
+    internal static List<VersionInfo> SortNewestFirst(List<VersionInfo> list) =>
+        list.OrderBy(v => v, Comparer<VersionInfo>.Create(CompareRows)).ToList();
+
+    private static int CompareRows(VersionInfo x, VersionInfo y)
+    {
+        var px = RepoDecision.CompareVersions(x.Version, "0.0.0") != null;
+        var py = RepoDecision.CompareVersions(y.Version, "0.0.0") != null;
+        if (px != py) return px ? -1 : 1;
+        if (!px) return 0;
+        return -(RepoDecision.CompareVersions(x.Version, y.Version) ?? 0);
     }
 
     /// <summary>台账行 → 更新信息（MC_UPD_VER 下载链构造）：Mod=仓键，AssetUrl 统一桶内

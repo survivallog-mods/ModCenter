@@ -102,6 +102,7 @@ public static class RepoClient
         public string Display;  // 显示名（v2.4.0 可选：缺 null 时面板用仓库名降级）
         public string Summary;  // 一句话简介（v2.4.0 可选：缺 null 时面板不显示）
         public string Dll;      // mod 程序集文件名（v2.4.0 可选：定位已装 dll 用）
+        public string Stage;
     }
 
     // ============ v2.0.6：聚合检查（spec 2026-11-07 单轮检查；v2.4.0 起名单单源唯一入口） ============
@@ -153,6 +154,12 @@ public static class RepoClient
     /// 零行返回 null（调用方按名单缓存/空表降级）。JSON 语法坏抛 JsonException，由调用方 catch。</summary>
     private static SuiteResult ParseSuiteJson(string json)
     {
+        var list = ParseSuiteRows(json);
+        return list == null || list.Count == 0 ? null : new SuiteResult { Suite = list, Status = 200 };
+    }
+
+    private static List<UpdateInfo> ParseSuiteRows(string json)
+    {
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
             return null;
@@ -174,31 +181,96 @@ public static class RepoClient
                 continue; // 行契约不完整：丢行（该 mod 不进本轮名单）
             list.Add(info);
         }
-        return list.Count == 0 ? null : new SuiteResult { Suite = list, Status = 200 };
+        return list;
+    }
+
+    public sealed class PreviewResult
+    {
+        public List<UpdateInfo> Suite;
+        public int Status;
+    }
+
+    public static string PreviewRootOf(string keyHash) => CosBase + "/preview/" + keyHash;
+
+    public static async Task<PreviewResult> FetchPreview(string keyHash)
+    {
+        try
+        {
+            var (status, body) = await GetStringStatus(PreviewRootOf(keyHash) + "/suite.json", CheckTimeoutMs);
+            if (status == 404) return new PreviewResult { Status = 404 };
+            if (status != 200)
+            {
+                ModCenterPlugin.Log($"warn fetch preview 失败: HTTP {status}");
+                return new PreviewResult { Status = 0 };
+            }
+            var rows = ParseSuiteRows(body);
+            if (rows == null)
+            {
+                ModCenterPlugin.Log("warn fetch preview 解析不符（结构坏）");
+                return new PreviewResult { Status = 0 };
+            }
+            foreach (var i in rows)
+            {
+                i.Stage = "preview";
+                i.AssetUrl = AssetUrlOf(i.Mod, i.Asset);
+            }
+            return new PreviewResult { Suite = rows, Status = 200 };
+        }
+        catch (Exception e)
+        {
+            ModCenterPlugin.Log($"warn fetch preview 失败: {ErrText(e, keyHash)}");
+            return new PreviewResult { Status = 0 };
+        }
+    }
+
+    private static string ErrText(Exception e, string hide)
+    {
+        var text = e.GetType().Name + " " + e.Message;
+        return string.IsNullOrEmpty(hide) ? text : text.Replace(hide, "#", StringComparison.OrdinalIgnoreCase);
     }
 
     // ============ 版本台账（spec 2026-11-21 §6 版本自由选择） ============
 
-    /// <summary>拉取单仓版本台账：GET &lt;CosBase&gt;/mods/&lt;repoKey&gt;/versions.json（1 次直拉，
-    /// 无 API 消耗）→ 解析 versions 数组，按数组原顺序返回（发布侧已最新在前，且按桶内实际
-    /// zip 过滤——台账列出的版本 = 桶里能下载的版本，客户端不探测）。任何失败（CosBase 未
-    /// 配置/网络/JSON 坏/结构不符/零行）→ null + 一行 warn，不抛；类内零重试（同款纪律）。
-    /// 后台线程调用（线程纪律同 <see cref="FetchSuite"/>），结果入 VersionCatalog 会话缓存
-    /// 供主线程消费。</summary>
-    public static async Task<List<VersionInfo>> FetchVersions(string repoKey)
+    public sealed class VersionResult
+    {
+        public List<VersionInfo> Versions;
+        public int Status;
+    }
+
+    public static async Task<VersionResult> FetchVersionsEx(string repoKey, string root = null)
     {
         try
         {
-            var json = await GetString(CosBase + "/mods/" + repoKey + "/versions.json", CheckTimeoutMs);
-            var parsed = ParseVersionsJson(json);
-            if (parsed != null) return parsed;
-            ModCenterPlugin.Log($"warn fetch versions 解析不符（零行/结构坏）: {repoKey}");
+            var url = (root ?? CosBase) + "/mods/" + repoKey + "/versions.json";
+            var (status, body) = await GetStringStatus(url, CheckTimeoutMs);
+            if (status == 404)
+            {
+                if (root == null) ModCenterPlugin.Log($"warn fetch versions 404: {repoKey}");
+                return new VersionResult { Status = 404 };
+            }
+            if (status != 200)
+            {
+                ModCenterPlugin.Log($"warn fetch versions 失败: {repoKey} HTTP {status}");
+                return new VersionResult { Status = 0 };
+            }
+            var parsed = ParseVersionsJson(body);
+            if (parsed == null)
+            {
+                ModCenterPlugin.Log($"warn fetch versions 解析不符（零行/结构坏）: {repoKey}");
+                return new VersionResult { Status = 0 };
+            }
+            if (root != null)
+                foreach (var v in parsed)
+                {
+                    v.Stage = "preview";
+                }
+            return new VersionResult { Versions = parsed, Status = 200 };
         }
         catch (Exception e)
         {
-            ModCenterPlugin.Log($"warn fetch versions 失败: {repoKey} {e.GetType().Name} {e.Message}");
+            ModCenterPlugin.Log($"warn fetch versions 失败: {repoKey} {ErrText(e, root)}");
+            return new VersionResult { Status = 0 };
         }
-        return null;
     }
 
     /// <summary>解析 versions.json：versions 数组逐行六字段，version/asset/md5 缺失丢行
@@ -315,6 +387,16 @@ public static class RepoClient
         return Encoding.UTF8.GetString(bytes);
     }
 
+    private static async Task<(int Status, string Body)> GetStringStatus(string url, int timeoutMs)
+    {
+        using var cts = new CancellationTokenSource(timeoutMs);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        using var resp = await Http.SendAsync(req, cts.Token);
+        if (!resp.IsSuccessStatusCode) return ((int)resp.StatusCode, "");
+        var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token);
+        return ((int)resp.StatusCode, Encoding.UTF8.GetString(bytes));
+    }
+
     private static string GetStr(JsonElement e, string prop) =>
         e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }
@@ -331,4 +413,5 @@ public sealed class VersionInfo
     public string Asset;   // zip 资产文件名（如 "SurvivalLog.RobotSpeed_v1.7.0.zip"）
     public string Md5;     // zip 的 MD5（小写十六进制；校验属调用方）
     public string Gamekb;  // 构建依据的 gamekb 快照版本（可选："适配到此"，降级确认参考）
+    public string Stage;
 }

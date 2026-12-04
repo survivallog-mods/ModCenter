@@ -34,6 +34,7 @@ public sealed class RepoRow
     public string KbWhy;   // v2.2.0 gamekb 门退役：恒空（同上）
     public int? HttpStatus; // T16/D：本轮 fetch 的 HTTP 状态（403=GitHub 限流；面板专门提示）
     public string Dll;      // v2.4.0：安装/替换目标 dll 的 BepInEx 根相对路径（名单 dll 字段经 SuiteRoster.DllOf 归一；null = 旧路径行，消费方回退 DllRelOf）
+    public string Stage;
 
     /// <summary>面板态字符串（控制器裁定 2 固定口径，小写）。</summary>
     public string Status => State.ToString().ToLowerInvariant();

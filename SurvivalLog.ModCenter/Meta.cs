@@ -19,6 +19,7 @@ internal sealed class MetaMod
     // 此 entry（默认 General:Enabled，与 T9-T12 九 mod 的 Bind 一致；清单 enabled 覆盖）。
     public string EnabledSection = "General";
     public string EnabledKey = "Enabled";
+    public bool Dev;
 }
 
 internal sealed class MetaGroup

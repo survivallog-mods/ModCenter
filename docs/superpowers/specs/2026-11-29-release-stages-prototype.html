@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModCenter 发布阶段 · 局部原型</title>
+<style>
+/* ===== 页面外壳（沿用 2026-11-21-error-log-panel-prototype.html 的 CSS 变量与 .viewport 尺寸） ===== */
+:root{
+  --bg:#0a0c11; --panel:#171a23; --panel2:#1d212c; --deep:#0f1219;
+  --line:#2a2f3d; --text:#e8e6e0; --muted:#9aa0ad; --dim:#6b7180;
+  --amber:#e8a33d; --red:#f87171; --green:#4ade80; --blue:#60a5fa;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 600px at 50% 0%,#151926 0%,#0a0c11 70%);
+  color:var(--text);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:13px;line-height:1.5}
+.page{width:1180px;margin:0 auto;padding:36px 0 72px}
+.px-title{font-size:20px;font-weight:600;letter-spacing:.5px;margin:0 0 6px}
+.px-note{font-size:12.5px;color:var(--dim);margin:0}
+.px-note code{font-family:Consolas,monospace;color:var(--muted)}
+.px-sec{margin-top:40px}
+.px-sec-h{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;margin:0 0 14px;
+  padding-bottom:8px;border-bottom:1px solid var(--line)}
+.px-sec-h b{min-width:26px;text-align:center;font-size:12px;line-height:20px;border-radius:5px;font-weight:600;
+  color:var(--amber);background:rgba(232,163,61,.12)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.st{margin:0 0 22px}
+.grid2 .st{margin-bottom:0}
+.cap{font-size:12.5px;color:var(--muted);margin:0 0 8px;line-height:1.5}
+.cap b{color:var(--text);font-weight:600;margin-right:6px}
+.viewport{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:0 18px 70px rgba(0,0,0,.75);position:relative;
+  font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:var(--text);user-select:none}
+.viewport.half{width:578px}
+/* 弹窗舞台 = 面板底色叠弹窗遮罩（.__mc-modal-bg 同款 rgba(5,6,10,.66)） */
+.stage{position:relative;display:flex;align-items:center;justify-content:center;padding:30px 24px;
+  background:linear-gradient(rgba(5,6,10,.66),rgba(5,6,10,.66)) var(--panel);
+  border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.px-stub{color:var(--dim);font-size:12px;letter-spacing:1px}
+
+/* ===== 以下照搬 panel.js 的 CSS：选择器作用域 #__mc_overlay 在此写作 .mc，值未改；仅收录原型用到的规则 ===== */
+.mc *{box-sizing:border-box;margin:0;padding:0;}
+.mc .__mc-head{display:flex;align-items:center;gap:12px;padding:13px 18px;border-bottom:1px solid #2a2f3d;background:#1d212c;}
+.mc .__mc-title{font-size:17px;letter-spacing:2px;font-weight:600;}
+.mc .__mc-sub{font-size:12px;color:#6b7180;}
+.mc .__mc-sub.__mc-sub-upd{color:#facc15;cursor:pointer;}
+/* 新增①：头部「预览」按钮状态色（按钮 class=__mc-btn __mc-btn-mini __mc-preview，由 renderSub 挂状态类） */
+.mc .__mc-btn.__mc-preview-on{color:#e8a33d;}
+.mc .__mc-btn.__mc-preview-invalid,.mc .__mc-btn.__mc-preview-invalid:hover{color:#f87171;}
+.mc .__mc-btn.__mc-preview-invalid:hover{border-color:#f87171;}
+.mc .__mc-close{margin-left:auto;width:32px;height:32px;border-radius:8px;border:1px solid #2a2f3d;background:transparent;color:#9aa0ad;font-size:15px;cursor:pointer;line-height:1;font-family:inherit;}
+.mc .__mc-close:hover{border-color:#f87171;color:#f87171;}
+.mc .__mc-body{flex:1;display:flex;min-height:0;}
+.mc .__mc-side{width:280px;flex-shrink:0;border-right:1px solid #2a2f3d;overflow-y:auto;padding:8px;display:flex;flex-direction:column;}
+.mc .__mc-side>*{flex-shrink:0;}
+.mc .__mc-side .__mc-cat{font-size:11px;color:#6b7180;letter-spacing:2px;padding:8px 10px 4px;}
+.mc .__mc-mod-row{display:flex;align-items:center;gap:6px;padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;}
+.mc .__mc-mod-row:hover{background:rgba(255,255,255,.03);}
+.mc .__mc-mod-row.__mc-sel{background:rgba(232,163,61,.13);border-color:rgba(232,163,61,.27);}
+.mc .__mc-mod-row .__mc-st{width:8px;height:8px;border-radius:50%;background:#4ade80;flex-shrink:0;}
+.mc .__mc-mod-row.__mc-off .__mc-st{background:#565d6d;}
+.mc .__mc-mod-row .__mc-nm{font-size:13.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mc .__mc-mod-row.__mc-off .__mc-nm{color:#6b7180;}
+.mc .__mc-mini-sw{width:30px;height:17px;border-radius:9px;background:#565d6d;position:relative;cursor:pointer;flex-shrink:0;transition:.15s;border:0;appearance:none;outline:none;}
+.mc .__mc-mini-sw::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#cfd3dc;transition:.15s;}
+.mc .__mc-mini-sw.__mc-on{background:#4ade80;}
+.mc .__mc-mini-sw.__mc-on::after{left:15px;}
+.mc .__mc-cfg{flex:1;overflow-y:auto;padding:16px 22px 30px;min-width:0;}
+/* 新增②：阶段标签（.__mc-tag = 通用；预览=琥珀 / 开发=中性灰）。white-space:nowrap 防两个汉字被折成两行 */
+.mc .__mc-tag{font-size:11px;line-height:16px;padding:0 5px;border-radius:3px;margin-left:6px;flex-shrink:0;white-space:nowrap;}
+.mc .__mc-tag-preview{color:#e8a33d;background:rgba(232,163,61,.12);}
+.mc .__mc-tag-dev{color:#9aa0ad;background:rgba(154,160,173,.12);}
+/* 新增⑥（Task 9 回写）：侧栏「名字 + 标签」外包一层 .__mc-nmwrap，由它接管 flex:1，标签才会紧跟名字而不是贴到行尾；
+   名字在包裹层内改为 flex:0 1 auto（上面的 .__mc-nm 规则不动），名字过长时先于标签截断出省略号，标签 flex-shrink:0 始终完整 */
+.mc .__mc-nmwrap{display:flex;align-items:center;flex:1;min-width:0;}
+.mc .__mc-mod-row .__mc-nmwrap .__mc-nm{flex:0 1 auto;}
+/* 新增⑥（Task 9 回写）：停用行的标签随名字一起变暗（参照行内图标的 .__mc-weak） */
+.mc .__mc-mod-row.__mc-off .__mc-tag{opacity:.55;}
+/* 新增③：确认窗预览提示行（.__mc-risk 同尺寸，换琥珀配色） */
+.mc .__mc-pv-note{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11.5px;line-height:1.6;background:rgba(232,163,61,.10);border:1px solid rgba(232,163,61,.25);color:#e8a33d;}
+.mc .__mc-ics{display:flex;align-items:center;gap:3px;flex-shrink:0;}
+.mc .__mc-ic{display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;position:relative;}
+.mc .__mc-ic:hover{filter:brightness(1.25);}
+.mc .__mc-ic svg{display:block;width:18px;height:18px;}
+.mc .__mc-ic.__mc-red{color:#f87171;}
+.mc .__mc-ic.__mc-orange{color:#fb923c;}
+.mc .__mc-ic.__mc-blue{color:#60a5fa;}
+.mc .__mc-ic.__mc-yellow{color:#facc15;}
+.mc .__mc-ic.__mc-sm svg{width:15px;height:15px;}
+.mc .__mc-btn{background:#0f1219;border:1px solid #2a2f3d;color:#9aa0ad;border-radius:7px;padding:6px 14px;font-size:12.5px;cursor:pointer;font-family:inherit;}
+.mc .__mc-btn:hover{border-color:#e8a33d;color:#e8a33d;}
+.mc .__mc-btn.__mc-btn-pri{border-color:rgba(232,163,61,.5);color:#e8a33d;background:rgba(232,163,61,.1);}
+.mc .__mc-btn.__mc-btn-pri:hover{background:rgba(232,163,61,.18);}
+.mc .__mc-btn:disabled{opacity:.4;cursor:not-allowed;}
+.mc .__mc-btn.__mc-btn-mini{padding:3px 10px;font-size:11.5px;}
+.mc .__mc-btn svg{display:inline-block;width:13px;height:13px;vertical-align:-2.5px;margin-right:5px;}
+.mc .__mc-modal{width:520px;max-width:92%;max-height:86%;overflow-y:auto;background:#1d212c;border:1px solid #2a2f3d;border-radius:12px;padding:18px 20px;box-shadow:0 22px 80px rgba(0,0,0,.8);}
+.mc .__mc-modal h3{font-size:15.5px;margin-bottom:4px;display:flex;align-items:center;gap:8px;}
+.mc .__mc-m-sub{font-size:11.5px;color:#6b7180;margin-bottom:12px;}
+.mc .__mc-m-sec{margin-top:12px;}
+.mc .__mc-m-h{font-size:11.5px;color:#e8a33d;letter-spacing:2px;margin-bottom:6px;}
+.mc .__mc-m-txt{font-size:12.5px;color:#9aa0ad;line-height:1.75;}
+.mc .__mc-m-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+.mc .__mc-risk{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11.5px;line-height:1.6;background:rgba(127,29,29,.18);border:1px solid rgba(248,113,113,.25);color:#fca5a5;}
+.mc .__mc-btn.__mc-btn-blue{border-color:rgba(96,165,250,.45);color:#60a5fa;}
+.mc .__mc-btn.__mc-btn-blue:hover{background:rgba(96,165,250,.1);}
+.mc .__mc-kv{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px;flex-wrap:wrap;}
+.mc .__mc-kv .__mc-kvv{font-family:Consolas,monospace;font-size:12.5px;}
+.mc .__mc-ver-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06);}
+.mc .__mc-ver-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1;}
+.mc .__mc-ver-date{font-size:11px;color:#6b7180;}
+.mc .__mc-ver-cur{font-size:11px;color:#4ade80;}
+.mc .__mc-ver-acts{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.mc .__mc-iconbtn{width:28px;height:28px;border:1px solid #2a2f3d;background:transparent;border-radius:6px;color:#9aa0ad;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;font-family:inherit;transition:.15s;}
+.mc .__mc-iconbtn svg{width:14px;height:14px;}
+.mc .__mc-iconbtn:hover{border-color:#e8a33d;color:#e8a33d;}
+.mc .__mc-iconbtn-pri{border-color:rgba(96,165,250,.5);color:#60a5fa;}
+.mc .__mc-iconbtn-pri:hover{border-color:#60a5fa;background:rgba(96,165,250,.12);color:#93c5fd;}
+.mc .__mc-md{font-size:12px;line-height:1.7;color:#cfd3dc;word-break:break-word;overflow-wrap:anywhere;}
+.mc .__mc-md-h3{font-size:12.5px;color:#e8e6e0;font-weight:600;margin:8px 0 3px;}
+.mc .__mc-md-ul{margin:3px 0 3px 2px;}
+.mc .__mc-md-li{position:relative;padding-left:12px;margin:2px 0;}
+.mc .__mc-md-li:before{content:"\2022";position:absolute;left:2px;color:#6b7180;}
+.mc .__mc-md-gap{height:6px;}
+.mc input[type=text]{flex:1;min-width:0;background:#0f1219;border:1px solid #2a2f3d;color:#e8e6e0;border-radius:6px;padding:4px 9px;font-size:13px;text-align:left;font-family:inherit;}
+.mc input:focus{outline:1px solid #e8a33d;}
+/* 新增④：「预览」弹窗——验证中输入框禁用态（面板现有文本框规则没写禁用样式，不禁用与常态无区别） */
+.mc input[type=text]:disabled{opacity:.5;cursor:not-allowed;}
+/* 新增⑤：「预览」弹窗——输入框下方的结果行（失效=红 / 超时=琥珀），文案逐字取 spec 第 6 节 */
+.mc .__mc-pv-msg{margin-top:6px;font-size:12px;line-height:1.6;}
+.mc .__mc-pv-err{color:#f87171;}
+.mc .__mc-pv-warn{color:#e8a33d;}
+/* 原型专用（不回写）：舞台比游戏内面板窄，解除弹窗的百分比上限，保持真实 520px 宽；游戏内面板够宽，这两条上限本就不会触发 */
+.stage .__mc-modal{position:relative;max-width:none;max-height:none}
+</style>
+</head>
+<body>
+<main class="page">
+  <h1 class="px-title">ModCenter 发布阶段 · 局部原型</h1>
+  <p class="px-note">只画本次新增部分。现有元素的样式照搬 panel.js（作用域 <code>#__mc_overlay</code> 在此写作 <code>.mc</code>），标「新增」处即待回写的规则与结构；纯静态，无交互。</p>
+
+  <!-- ============ A 头部 ============ -->
+  <section class="px-sec" aria-labelledby="h-a">
+    <h2 class="px-sec-h" id="h-a"><b>A</b>头部</h2>
+
+    <figure class="st">
+      <figcaption class="cap"><b>A1</b>未开：文案「预览」，灰色小号，比「检查更新」「错误日志」低一档；版本行末尾无「开发」</figcaption>
+      <div class="viewport mc">
+        <div class="__mc-head">
+          <div class="__mc-title">MOD 管理中心</div>
+          <div class="__mc-sub">v2.5.0 · 多数改动即时生效</div>
+          <button type="button" class="__mc-btn" style="margin-left:auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>检查更新</span></button>
+          <button type="button" class="__mc-btn" title="错误日志" aria-label="错误日志"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>错误日志</span></button>
+          <!-- 新增：「错误日志」右侧、✕ 左侧 -->
+          <button type="button" class="__mc-btn __mc-btn-mini __mc-preview" aria-label="预览">预览</button>
+          <button type="button" class="__mc-close" aria-label="关闭面板" style="margin-left:0">✕</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="st">
+      <figcaption class="cap"><b>A2</b>已开：文案「预览已开启」，琥珀字，边框不变</figcaption>
+      <div class="viewport mc">
+        <div class="__mc-head">
+          <div class="__mc-title">MOD 管理中心</div>
+          <div class="__mc-sub">v2.5.0 · 多数改动即时生效</div>
+          <button type="button" class="__mc-btn" style="margin-left:auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>检查更新</span></button>
+          <button type="button" class="__mc-btn" title="错误日志" aria-label="错误日志"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>错误日志</span></button>
+          <button type="button" class="__mc-btn __mc-btn-mini __mc-preview __mc-preview-on" aria-label="预览">预览已开启</button>
+          <button type="button" class="__mc-close" aria-label="关闭面板" style="margin-left:0">✕</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="st">
+      <figcaption class="cap"><b>A3</b>失效：文案「预览已失效」，红字</figcaption>
+      <div class="viewport mc">
+        <div class="__mc-head">
+          <div class="__mc-title">MOD 管理中心</div>
+          <div class="__mc-sub">v2.5.0 · 多数改动即时生效</div>
+          <button type="button" class="__mc-btn" style="margin-left:auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>检查更新</span></button>
+          <button type="button" class="__mc-btn" title="错误日志" aria-label="错误日志"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>错误日志</span></button>
+          <button type="button" class="__mc-btn __mc-btn-mini __mc-preview __mc-preview-invalid" aria-label="预览">预览已失效</button>
+          <button type="button" class="__mc-close" aria-label="关闭面板" style="margin-left:0">✕</button>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="st">
+      <figcaption class="cap"><b>A4</b>版本行带「开发」（仅 self.dev）：与 A1 只差行尾的「 · 开发」，同为弱化灰字</figcaption>
+      <div class="viewport mc">
+        <div class="__mc-head">
+          <div class="__mc-title">MOD 管理中心</div>
+          <div class="__mc-sub">v2.5.0 · 多数改动即时生效 · 开发</div>
+          <button type="button" class="__mc-btn" style="margin-left:auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>检查更新</span></button>
+          <button type="button" class="__mc-btn" title="错误日志" aria-label="错误日志"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>错误日志</span></button>
+          <button type="button" class="__mc-btn __mc-btn-mini __mc-preview" aria-label="预览">预览</button>
+          <button type="button" class="__mc-close" aria-label="关闭面板" style="margin-left:0">✕</button>
+        </div>
+      </div>
+    </figure>
+  </section>
+
+  <!-- ============ B 侧栏行标签 ============ -->
+  <section class="px-sec" aria-labelledby="h-b">
+    <h2 class="px-sec-h" id="h-b"><b>B</b>侧栏行标签（名字后，套件行才有）</h2>
+    <figure class="st">
+      <figcaption class="cap"><b>B1</b>标签紧跟名字（名字与标签包进 .__mc-nmwrap）：制作队列 =「预览」+ ↑，选中态；机器人提速 =「开发」，已停用，标签随之变暗；更好的储物柜 = 正式版无标；陷阱一键拾取 =「预览」+ ↑ + 橙 ⚠；储物柜场景固定视图 = 名字过长，先截断出省略号，标签仍完整</figcaption>
+      <!-- 新增⑥（Task 9 回写）：套件行结构 = 状态点 + nmwrap（名字 + 标签）+ 行内图标 + 开关；无标签的套件行同样包 nmwrap，第三方行不变。名字可能被截断时给 .__mc-nm 挂 title 披露全名（排序行同款做法） -->
+      <div class="viewport half mc">
+        <div class="__mc-body">
+          <div class="__mc-side">
+            <div class="__mc-cat">套件 MOD（5）</div>
+              <div class="__mc-mod-row __mc-sel" data-interactive data-guid="com.local.survivallog.craftqueue"><span class="__mc-st"></span><span class="__mc-nmwrap"><span class="__mc-nm">制作队列</span><span class="__mc-tag __mc-tag-preview">预览</span></span><span class="__mc-ics"><span class="__mc-ic __mc-yellow" data-click="upd" data-interactive title="有新版本，点击升级" aria-label="有新版本，点击升级"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg></span></span><button type="button" class="__mc-mini-sw __mc-on" data-act="toggle" data-guid="com.local.survivallog.craftqueue" aria-checked="true"></button></div>
+              <div class="__mc-mod-row __mc-off" data-interactive data-guid="com.local.survivallog.botspedup"><span class="__mc-st"></span><span class="__mc-nmwrap"><span class="__mc-nm">机器人提速</span><span class="__mc-tag __mc-tag-dev">开发</span></span><button type="button" class="__mc-mini-sw" data-act="toggle" data-guid="com.local.survivallog.botspedup" aria-checked="false"></button></div>
+              <div class="__mc-mod-row" data-interactive data-guid="com.local.survivallog.cabineteverywhere"><span class="__mc-st"></span><span class="__mc-nmwrap"><span class="__mc-nm">更好的储物柜</span></span><button type="button" class="__mc-mini-sw __mc-on" data-act="toggle" data-guid="com.local.survivallog.cabineteverywhere" aria-checked="true"></button></div>
+              <div class="__mc-mod-row" data-interactive data-guid="com.local.survivallog.trapquickpickup"><span class="__mc-st"></span><span class="__mc-nmwrap"><span class="__mc-nm">陷阱一键拾取</span><span class="__mc-tag __mc-tag-preview">预览</span></span><span class="__mc-ics"><span class="__mc-ic __mc-yellow" data-click="upd" data-interactive title="有新版本，点击升级" aria-label="有新版本，点击升级"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg></span><span class="__mc-ic __mc-orange __mc-sm" data-click="cf" data-interactive title="与第三方「储物扩容」碰撞，点击查看" aria-label="与第三方「储物扩容」碰撞，点击查看"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span></span><button type="button" class="__mc-mini-sw __mc-on" data-act="toggle" data-guid="com.local.survivallog.trapquickpickup" aria-checked="true"></button></div>
+              <div class="__mc-mod-row" data-interactive data-guid="com.local.survivallog.cabview"><span class="__mc-st"></span><span class="__mc-nmwrap"><span class="__mc-nm" title="储物柜场景固定视图">储物柜场景固定视图</span><span class="__mc-tag __mc-tag-preview">预览</span></span><span class="__mc-ics"><span class="__mc-ic __mc-yellow" data-click="upd" data-interactive title="有新版本，点击升级" aria-label="有新版本，点击升级"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg></span><span class="__mc-ic __mc-orange __mc-sm" data-click="cf" data-interactive title="与第三方「储物扩容」碰撞，点击查看" aria-label="与第三方「储物扩容」碰撞，点击查看"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span></span><button type="button" class="__mc-mini-sw __mc-on" data-act="toggle" data-guid="com.local.survivallog.cabview" aria-checked="true"></button></div>
+            </div>
+            <div class="__mc-cfg"><div class="px-stub">配置页（本次无改动，略）</div></div>
+          </div>
+        </div>
+      </figure>
+  </section>
+
+  <!-- ============ C 「预览」弹窗 ============ -->
+  <section class="px-sec" aria-labelledby="h-c">
+    <h2 class="px-sec-h" id="h-c"><b>C</b>「预览」弹窗</h2>
+    <div class="grid2">
+
+      <figure class="st">
+      <figcaption class="cap"><b>C1</b>未开：一句话说明 + 秘钥输入框；取消 / 激活</figcaption>
+      <!-- 说明文案两句话之间用 br 分行（文案未改）：520px 宽下自然换行会把「遇到问题」拆到两行。输入框复用面板现有文本框样式，width:100% 撑满 -->
+      <div class="stage mc">
+          <div class="__mc-modal">
+            <h3><span class="__mc-ic __mc-amber" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></span>预览</h3>
+            <div class="__mc-m-sec"><div class="__mc-m-txt">输入作者发的秘钥，就能在列表里看到预览版 mod 并更新。<br>预览版可能不稳定，遇到问题请反馈给作者。</div></div>
+            <div class="__mc-m-sec"><input type="text" style="width:100%" placeholder="粘贴秘钥（注意大小写）" aria-label="预览秘钥" spellcheck="false"></div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">取消</button><button type="button" class="__mc-btn __mc-btn-pri" data-pact="activate">激活</button></div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="st">
+        <figcaption class="cap"><b>C2</b>验证中：输入框与按钮禁用，主钮文案「验证中…」</figcaption>
+        <div class="stage mc">
+          <div class="__mc-modal" aria-busy="true">
+            <h3><span class="__mc-ic __mc-amber" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></span>预览</h3>
+            <div class="__mc-m-sec"><div class="__mc-m-txt">输入作者发的秘钥，就能在列表里看到预览版 mod 并更新。<br>预览版可能不稳定，遇到问题请反馈给作者。</div></div>
+            <div class="__mc-m-sec"><input type="text" style="width:100%" placeholder="粘贴秘钥（注意大小写）" aria-label="预览秘钥" spellcheck="false" value="K7P3XQ9RM2" disabled></div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close" disabled>取消</button><button type="button" class="__mc-btn __mc-btn-pri" data-pact="activate" disabled>验证中…</button></div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="st">
+        <figcaption class="cap"><b>C3</b>已开：关闭 / 关闭预览（两钮同为小号中性，没有主操作）</figcaption>
+        <div class="stage mc">
+          <div class="__mc-modal">
+            <h3><span class="__mc-ic __mc-amber" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></span>预览</h3>
+            <div class="__mc-m-sec"><div class="__mc-m-txt"><b style="color:#e8e6e0">预览已开启</b>。列表里带「预览」标记的就是预览版。</div></div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">关闭</button><button type="button" class="__mc-btn __mc-btn-mini" data-pact="clear">关闭预览</button></div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="st">
+        <figcaption class="cap"><b>C4</b>失效：输入框下方红字「秘钥不对，核对后再试」，已输入的内容保留；取消 / 激活</figcaption>
+        <div class="stage mc">
+          <div class="__mc-modal">
+            <h3><span class="__mc-ic __mc-amber" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></span>预览</h3>
+            <div class="__mc-m-sec"><div class="__mc-m-txt">输入作者发的秘钥，就能在列表里看到预览版 mod 并更新。<br>预览版可能不稳定，遇到问题请反馈给作者。</div></div>
+            <div class="__mc-m-sec"><input type="text" style="width:100%" placeholder="粘贴秘钥（注意大小写）" aria-label="预览秘钥" spellcheck="false" aria-describedby="px-pv-msg-c4" value="k7p3xq9rm2"><div class="__mc-pv-msg __mc-pv-err" id="px-pv-msg-c4" role="alert">秘钥不对，核对后再试</div></div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">取消</button><button type="button" class="__mc-btn __mc-btn-pri" data-pact="activate">激活</button></div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="st">
+        <figcaption class="cap"><b>C5</b>超时：发出后 10 秒没收到结果，显示「验证失败，稍后再试」；输入框与按钮恢复可用，秘钥保留</figcaption>
+        <div class="stage mc">
+          <div class="__mc-modal">
+            <h3><span class="__mc-ic __mc-amber" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></span>预览</h3>
+            <div class="__mc-m-sec"><div class="__mc-m-txt">输入作者发的秘钥，就能在列表里看到预览版 mod 并更新。<br>预览版可能不稳定，遇到问题请反馈给作者。</div></div>
+            <div class="__mc-m-sec"><input type="text" style="width:100%" placeholder="粘贴秘钥（注意大小写）" aria-label="预览秘钥" spellcheck="false" aria-describedby="px-pv-msg-c5" value="K7P3XQ9RM2"><div class="__mc-pv-msg __mc-pv-warn" id="px-pv-msg-c5" role="status">验证失败，稍后再试</div></div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">取消</button><button type="button" class="__mc-btn __mc-btn-pri" data-pact="activate">激活</button></div>
+          </div>
+        </div>
+      </figure>
+
+    </div>
+  </section>
+
+  <!-- ============ D 更新确认窗（预览版本） / E 版本列表 ============ -->
+  <section class="px-sec" aria-labelledby="h-de">
+    <h2 class="px-sec-h" id="h-de"><b>D·E</b>确认窗与版本列表里的标签</h2>
+    <div class="grid2">
+
+      <figure class="st">
+        <figcaption class="cap"><b>D1</b>更新确认窗（预览版本）：目标版本号右侧带「预览」标，版本对比下方多一行琥珀提示；选择版本 / 取消 / 更新到 1.1.0</figcaption>
+        <div class="stage mc">
+          <div class="__mc-modal">
+            <h3><span class="__mc-ic __mc-blue" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg></span>更新 · 制作队列</h3>
+            <div class="__mc-kv" style="padding:2px 0 0"><span class="__mc-kvv">1.0.0</span><span style="color:#6b7180">→</span><span class="__mc-kvv" style="color:#60a5fa;font-size:14px">1.1.0</span><span class="__mc-tag __mc-tag-preview">预览</span></div>
+            <div class="__mc-pv-note">这是预览版，可能不稳定，遇到问题请反馈给作者。</div>
+            <div class="__mc-m-sec"><div class="__mc-m-h">更新内容</div><div class="__mc-md"><div class="__mc-md-h3">新增</div><div class="__mc-md-ul"><div class="__mc-md-li">队列可排 20 项，超出自动顺延到下一轮</div><div class="__mc-md-li">新增「暂停队列」开关</div></div><div class="__mc-md-gap"></div><div class="__mc-md-h3">修复</div><div class="__mc-md-ul"><div class="__mc-md-li">取消制作后材料偶发不返还</div></div></div></div>
+            <div class="__mc-m-sec"><div class="__mc-m-txt">下载并校验后暂存，<b style="color:#e8e6e0">重启游戏</b>时自动替换（不保留旧版）。</div></div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini">选择版本</button><button type="button" class="__mc-btn __mc-btn-mini">取消</button><button type="button" class="__mc-btn __mc-btn-pri">更新到 1.1.0</button></div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="st">
+        <figcaption class="cap"><b>E1</b>版本列表：从新到旧——预览版 v1.1.0（带「预览」标）/ 当前 v1.0.0（✓ 使用中）/ 更早的正式版 v0.9.2</figcaption>
+        <div class="stage mc">
+          <div class="__mc-modal">
+            <h3><span class="__mc-ic __mc-blue" style="cursor:default" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg></span>版本 · 制作队列</h3>
+            <div class="__mc-m-sub">选择要安装的版本；低于当前版本需二次确认，下载完重启游戏后生效。点眼睛图标查看更新说明。</div>
+            <div class="__mc-m-sec">
+              <div class="__mc-ver-row"><div class="__mc-ver-main"><b style="color:#e8e6e0">v1.1.0</b><span class="__mc-tag __mc-tag-preview">预览</span><span class="__mc-ver-date">2026-11-29</span></div><div class="__mc-ver-acts"><button type="button" class="__mc-iconbtn" title="查看更新说明" aria-label="查看更新说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="__mc-iconbtn __mc-iconbtn-pri" title="安装此版本" aria-label="安装此版本"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg></button></div></div>
+              <div class="__mc-ver-row"><div class="__mc-ver-main"><b style="color:#e8e6e0">v1.0.0</b><span class="__mc-ver-date">2026-11-12</span><span class="__mc-ver-cur">✓ 使用中</span></div><div class="__mc-ver-acts"><button type="button" class="__mc-iconbtn" title="查看更新说明" aria-label="查看更新说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="__mc-iconbtn __mc-iconbtn-pri" title="安装此版本" aria-label="安装此版本"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg></button></div></div>
+              <div class="__mc-ver-row"><div class="__mc-ver-main"><b style="color:#e8e6e0">v0.9.2</b><span class="__mc-ver-date">2026-10-28</span></div><div class="__mc-ver-acts"><button type="button" class="__mc-iconbtn" title="查看更新说明" aria-label="查看更新说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg></button><button type="button" class="__mc-iconbtn __mc-iconbtn-pri" title="安装此版本" aria-label="安装此版本"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg></button></div></div>
+            </div>
+            <div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini">关闭</button></div>
+          </div>
+        </div>
+      </figure>
+
+    </div>
+  </section>
+</main>
+</body>
+</html>

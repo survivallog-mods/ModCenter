@@ -71,6 +71,9 @@ public sealed class ModCenterPlugin : BasePlugin
     // 并跑一轮 PatchScan.Scan() dry-run；证据落 BepInEx/ModCenter_patchscan.txt（硬规则 9）。
     internal static ConfigEntry<bool> DebugPatchScan;
 
+    internal static ConfigEntry<string> PreviewKey;
+    internal static ConfigEntry<bool> DebugDevChannel;
+
     public override void Load()
     {
         Instance = this;
@@ -97,6 +100,8 @@ public sealed class ModCenterPlugin : BasePlugin
             "拉取失败时用上次结果。形如 'https://<bucket>.cos.<region>.myqcloud.com'；换 CDN 域名时改这里。");
         NetworkDownloadTimeoutMs = Config.Bind("Network", "DownloadTimeoutMs", 60000,
             "下载 zip 资产的超时，毫秒。超时即失败降级（半成品 .part 会被清理），不重试。");
+        PreviewKey = Config.Bind("Preview", "Key", "",
+            "预览秘钥（作者发的口令）。填对后能看到预览版 mod；留空 = 只看正式版");
 
         DebugNetSelfTest = Config.Bind("Debug", "NetSelfTest", false,
             "网络自诊断探针（默认关，仅供开发验证）。true 时启动 10 秒后对 RobotSpeed\n" +
@@ -113,6 +118,9 @@ public sealed class ModCenterPlugin : BasePlugin
             "L2 补丁碰撞探针（默认关，仅供开发验证）。true 时启动 10 秒后跑一轮（仅此一轮）：\n" +
             "Harmony.GetAllPatchedMethods 全量清单 + 套件已挂方法 PatchInfo 逐字段 dump（owners/补丁方法声明类/多反射路径）\n" +
             "+ 面板扫描器 dry-run（碰撞组数与耗时）。证据写 BepInEx/ModCenter_patchscan.txt。验完请改回 false。");
+
+        DebugDevChannel = Config.Bind("Debug", "DevChannel", false,
+            "开发状态（仅作者本机用）：把本机未发布的自制 mod 显示进套件列表。玩家长开无意义");
 
         FocusTick.Reset(); // 任务 8：清上一轮键盘门自证文件（每轮运行从空文件开始）
 
