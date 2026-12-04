@@ -1,36 +1,14 @@
-using System;
-using System.Security.Cryptography;
-using System.Text;
-
 namespace SurvivalLog.ModCenter;
 
-internal enum PreviewState { None, On, Invalid }
-
+/// <summary>
+/// 预览开关（v2.5.0：纯开关，无秘钥、无校验）——cfg Preview.Enabled 的读写口。名单里 stage=preview
+/// 的版本只在开关打开时可见（<see cref="SuiteRoster"/> 生效行）；内存驻留态，主线程读写。
+/// </summary>
 internal static class PreviewChannel
 {
-    public static PreviewState State { get; private set; } = PreviewState.None;
+    public static bool Enabled => ModCenterPlugin.PreviewEnabled?.Value ?? false;
 
-    public static string Key => ModCenterPlugin.PreviewKey?.Value?.Trim() ?? "";
-
-    public static bool Enabled => !string.IsNullOrEmpty(Key);
-
-    public static string KeyHashOf(string trimmedKey) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(trimmedKey))).ToLowerInvariant();
-
-    public static bool SetState(PreviewState s)
-    {
-        if (State == s) return false;
-        State = s;
-        return true;
-    }
-
-    public static void Activate(string key) => ModCenterPlugin.PreviewKey.Value = key;
-
-    public static void Clear()
-    {
-        ModCenterPlugin.PreviewKey.Value = "";
-        State = PreviewState.None;
-    }
+    public static void Set(bool on) => ModCenterPlugin.PreviewEnabled.Value = on;
 
     public static bool DevChannel => ModCenterPlugin.DebugDevChannel.Value;
 }

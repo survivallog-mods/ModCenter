@@ -8,45 +8,40 @@ using BepInEx;
 namespace SurvivalLog.ModCenter;
 
 /// <summary>
-/// 套件名单单源（spec 2026-11-21 §1/§3）：COS 桶根 suite.json 是正式行的唯一名单来源，本类是
-/// 它的客户端驻留副本（预览行另成一表，经 <see cref="Merge"/> 叠加成生效名单）——启动
-/// <see cref="LoadCache"/> 读 BepInEx\ModCenter\suite-cache.json（上次成功拉取的落盘副本，插件
-/// Load 期即可用），网络预检成功后 <see cref="Apply"/> 整体替换并重写缓存。缓存不构成第二来源，
-/// 只是 COS 数据的本地副本；无缓存且拉取失败 → <see cref="Ready"/>=false（调用方按 spec §4
-/// 清单自报补偿降级）。
-/// 线程纪律：LoadCache/Apply/ClearPreview/BuildRows 均主线程调用；<see cref="BuildRows"/> 的
-/// localVers 由 <see cref="RepoDecision.CaptureLocalVersions"/> 主线程取好传入，本类不碰
-/// Chainloader。序列化手写 StringBuilder + <see cref="JsonW.Str"/>（AOT 零反射纪律同
-/// Payload.cs），入向解析 JsonDocument 逐行容错（缺 mod 丢行）；写临时文件 + File.Move
-/// 原子替换，坏缓存移存 .bad 自愈（PendingWriter.SafeLoad 同款）。
+/// 套件名单（v2.5.0 统一对象）：COS 桶根 suite.json 是套件的唯一名单来源——一个 mod 一条，带全部版本
+/// （<see cref="RepoClient.UpdateInfo.Versions"/>，每行 stage 标明 preview / release）。本类是它的客户端
+/// 驻留副本：<see cref="LoadCache"/> 启动读 BepInEx\ModCenter\suite-cache.json（上次成功拉取的落盘副本），
+/// 网络检查成功后 <see cref="Apply"/> 整体替换并重写缓存。缓存不构成第二来源，只是 COS 数据的本地副本；
+/// 无缓存且拉取失败 → <see cref="Ready"/>=false（调用方按 spec §4 清单自报补偿降级）。
+/// 生效名单 <see cref="Entries"/>：原样行按预览开关（<see cref="PreviewChannel.Enabled"/>）逐条过
+/// <see cref="RepoClient.EffectiveOf"/>——开关关着时预览版本当不存在，全是预览版本的 mod 不显示；
+/// 开关切换走 <see cref="SetPreview"/> 就地重建，不重新拉取。发布侧过渡期（旧版面板 ≤2.4.0 仍在）
+/// 线上行同时带旧的平铺字段，本类只读 versions，不读平铺的版本字段。
+/// 线程纪律：LoadCache/Apply/SetPreview 均主线程调用；<see cref="BuildRows"/> 的 localVers 由
+/// <see cref="RepoDecision.CaptureLocalVersions"/> 主线程取好传入，本类不碰 Chainloader。序列化手写
+/// StringBuilder + <see cref="JsonW.Str"/>（AOT 零反射纪律同 Payload.cs），入向解析 JsonDocument 逐行
+/// 容错（缺 mod 丢行）；写临时文件 + File.Move 原子替换，坏缓存移存 .bad 自愈（PendingWriter.SafeLoad 同款）。
 /// </summary>
 internal static class SuiteRoster
 {
-    private static List<RepoClient.UpdateInfo> _release; // null = 未就绪（无缓存且未成功拉取）
-    private static List<RepoClient.UpdateInfo> _preview;
-    private static List<RepoClient.UpdateInfo> _merged;
+    private static List<RepoClient.UpdateInfo> _raw;       // 名单原样行（null = 未就绪：无缓存且未成功拉取）
+    private static List<RepoClient.UpdateInfo> _effective; // 生效行（按预览开关筛过，每个可见 mod 一行）
 
     private static string CachePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.json");
 
     /// <summary>名单是否就绪（读到缓存或拉取成功过；缓存由成功轮写入，正常不为空表）。</summary>
-    public static bool Ready => _release != null;
+    public static bool Ready => _raw != null;
 
-    /// <summary>生效名单条目（正式与预览合并；未就绪 = 空表；返回内表引用，调用方只读不改）。</summary>
+    /// <summary>生效名单条目（未就绪 = 空表；返回内表引用，调用方只读不改）。</summary>
     public static IReadOnlyList<RepoClient.UpdateInfo> Entries =>
-        _merged ?? (IReadOnlyList<RepoClient.UpdateInfo>)Array.Empty<RepoClient.UpdateInfo>();
-
-    public static IReadOnlyList<RepoClient.UpdateInfo> ReleaseEntries =>
-        _release ?? (IReadOnlyList<RepoClient.UpdateInfo>)Array.Empty<RepoClient.UpdateInfo>();
-
-    public static IReadOnlyList<RepoClient.UpdateInfo> PreviewEntries =>
-        _preview ?? (IReadOnlyList<RepoClient.UpdateInfo>)Array.Empty<RepoClient.UpdateInfo>();
+        _effective ?? (IReadOnlyList<RepoClient.UpdateInfo>)Array.Empty<RepoClient.UpdateInfo>();
 
     /// <summary>按套件 GUID 查（key = <see cref="GuidOf"/>——显式字段优先，缺省命名约定）。</summary>
     public static bool TryGetByGuid(string guid, out RepoClient.UpdateInfo e)
     {
         e = null;
-        if (_merged == null || string.IsNullOrEmpty(guid)) return false;
-        foreach (var i in _merged)
+        if (_effective == null || string.IsNullOrEmpty(guid)) return false;
+        foreach (var i in _effective)
             if (string.Equals(GuidOf(i), guid, StringComparison.OrdinalIgnoreCase)) { e = i; return true; }
         return false;
     }
@@ -55,8 +50,8 @@ internal static class SuiteRoster
     public static bool TryGetByRepo(string repoKey, out RepoClient.UpdateInfo e)
     {
         e = null;
-        if (_merged == null || string.IsNullOrEmpty(repoKey)) return false;
-        foreach (var i in _merged)
+        if (_effective == null || string.IsNullOrEmpty(repoKey)) return false;
+        foreach (var i in _effective)
             if (string.Equals(i.Mod, repoKey, StringComparison.OrdinalIgnoreCase)) { e = i; return true; }
         return false;
     }
@@ -83,44 +78,47 @@ internal static class SuiteRoster
         try
         {
             if (!File.Exists(CachePath)) { Log("roster: 无缓存（等首轮拉取）"); return; }
-            var parsed = ParseCache(File.ReadAllText(CachePath));
-            if (parsed.Mods == null) throw new InvalidDataException("结构不符（非对象/缺 mods 数组）");
-            _release = parsed.Mods;
-            _preview = PreviewChannel.Enabled ? parsed.Preview : new List<RepoClient.UpdateInfo>();
-            _merged = Merge(_release, _preview);
-            if (_preview.Count > 0) PreviewChannel.SetState(PreviewState.On);
-            Log($"roster: {_merged.Count} 条（缓存）");
-            Log($"roster: 正式 {_release.Count} 行 + 预览 {_preview.Count} 行（缓存）");
+            var parsed = RepoClient.ParseCacheJson(File.ReadAllText(CachePath));
+            if (parsed == null) throw new InvalidDataException("结构不符（非对象/缺 mods 数组）");
+            _raw = parsed;
+            Rebuild();
+            Log($"roster: {_effective.Count} 条（缓存）");
         }
         catch (Exception e)
         {
             // 坏缓存移存 .bad 留排障，从空开始：Ready=false，等首轮拉取重建
             Log($"warn suite-cache.json 解析失败，移存 .bad 后从空开始: {e.Message}");
             try { File.Move(CachePath, CachePath + ".bad"); } catch { }
-            _release = null;
-            _preview = null;
-            _merged = null;
+            _raw = null;
+            _effective = null;
         }
     }
 
     /// <summary>
-    /// 网络预检成功后整体替换名单并重写缓存（主线程——RepoQueue 收割上下文）。
+    /// 网络检查成功后整体替换名单并重写缓存（主线程——RepoQueue 收割上下文）。
     /// 拉取失败调用方不进本口（保留旧缓存不动，spec §3 失败语义）。
     /// </summary>
-    public static void Apply(List<RepoClient.UpdateInfo> release, List<RepoClient.UpdateInfo> preview)
+    public static void Apply(List<RepoClient.UpdateInfo> raw)
     {
-        _release = release ?? new List<RepoClient.UpdateInfo>();
-        _preview = preview ?? new List<RepoClient.UpdateInfo>();
-        _merged = Merge(_release, _preview);
-        Log($"roster: 正式 {_release.Count} 行 + 预览 {_preview.Count} 行");
+        _raw = raw ?? new List<RepoClient.UpdateInfo>();
+        Rebuild();
+        Log($"roster: {_raw.Count} 条（生效 {_effective.Count} 条）");
         SaveCache();
     }
 
-    public static void ClearPreview()
+    /// <summary>预览开关切换（主线程）：名单数据不变，只按新开关重建生效行。</summary>
+    public static void SetPreview(bool on) => Rebuild();
+
+    private static void Rebuild()
     {
-        _preview = new List<RepoClient.UpdateInfo>();
-        _merged = Merge(_release, _preview);
-        if (_release != null) SaveCache();
+        _effective = new List<RepoClient.UpdateInfo>();
+        if (_raw == null) return;
+        var previewOn = PreviewChannel.Enabled;
+        foreach (var r in _raw)
+        {
+            var e = RepoClient.EffectiveOf(r, previewOn);
+            if (e != null) _effective.Add(e);
+        }
     }
 
     /// <summary>
@@ -150,68 +148,8 @@ internal static class SuiteRoster
         return rows;
     }
 
-    public static List<RepoClient.UpdateInfo> Merge(List<RepoClient.UpdateInfo> release, List<RepoClient.UpdateInfo> preview)
-    {
-        var list = new List<RepoClient.UpdateInfo>();
-        if (release != null)
-            foreach (var r in release)
-                if (r != null && !string.IsNullOrEmpty(r.Mod)) list.Add(r);
-        if (preview == null) return list;
-        foreach (var p in preview)
-        {
-            if (p == null || string.IsNullOrEmpty(p.Mod)) continue;
-            var i = list.FindIndex(x => string.Equals(x.Mod, p.Mod, StringComparison.OrdinalIgnoreCase));
-            if (i < 0) { list.Add(p); continue; }
-            var cmp = RepoDecision.CompareVersions(p.Version, list[i].Version);
-            if (cmp == null || cmp > 0) list[i] = p;
-        }
-        return list;
-    }
-
-    /// <summary>解析缓存（JSON 语法坏抛 JsonException 由 LoadCache 收；结构不符返回的 Mods 为 null 同按坏缓存
-    /// 处理；行内缺 mod 丢行——其余字段缺失留给缺省回退，不丢行）。</summary>
-    private static (List<RepoClient.UpdateInfo> Mods, List<RepoClient.UpdateInfo> Preview) ParseCache(string json)
-    {
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
-            return (null, null);
-        var preview = root.TryGetProperty("preview", out var pv) && pv.ValueKind == JsonValueKind.Array
-            ? ParseRows(pv, "preview")
-            : new List<RepoClient.UpdateInfo>();
-        return (ParseRows(mods, null), preview);
-    }
-
-    private static List<RepoClient.UpdateInfo> ParseRows(JsonElement rows, string stage)
-    {
-        var list = new List<RepoClient.UpdateInfo>();
-        foreach (var m in rows.EnumerateArray())
-        {
-            if (m.ValueKind != JsonValueKind.Object) continue;
-            var info = new RepoClient.UpdateInfo
-            {
-                Mod = GetStr(m, "mod"),
-                Version = GetStr(m, "version"),
-                Asset = GetStr(m, "asset"),
-                Md5 = GetStr(m, "md5"),
-                Gamekb = GetStr(m, "gamekb"),
-                AssetUrl = GetStr(m, "assetUrl"),
-                Notes = GetStr(m, "notes"),
-                Guid = GetStr(m, "guid"),
-                Display = GetStr(m, "display"),
-                Summary = GetStr(m, "summary"),
-                Dll = GetStr(m, "dll"),
-                Stage = stage,
-            };
-            if (string.IsNullOrEmpty(info.Mod)) continue; // 逐行容错：缺 mod 丢行（无路由主键）
-            list.Add(info);
-        }
-        return list;
-    }
-
-    /// <summary>写缓存（字段同 suite.json 行 + schema:2；可选字段空不写出——读回保持 null 语义）。
-    /// 临时文件 + File.Move 原子替换；失败只 warn（内存名单不受影响，下次成功轮重写）。</summary>
+    /// <summary>写缓存（与 suite.json 的 mods[] 同形；临时文件 + File.Move 原子替换；失败只 warn——
+    /// 内存名单不受影响，下次成功轮重写）。</summary>
     private static void SaveCache()
     {
         var tmp = CachePath + ".tmp";
@@ -219,16 +157,9 @@ internal static class SuiteRoster
         {
             Directory.CreateDirectory(Path.GetDirectoryName(CachePath)); // 首用建目录（幂等）
             var sb = new StringBuilder(4096);
-            sb.Append("{\"schema\":2,\"mods\":[");
-            AppendRows(sb, _release);
-            sb.Append(']');
-            if (_preview != null && _preview.Count > 0)
-            {
-                sb.Append(",\"preview\":[");
-                AppendRows(sb, _preview);
-                sb.Append(']');
-            }
-            sb.Append('}');
+            sb.Append("{\"mods\":[");
+            AppendRows(sb, _raw);
+            sb.Append("]}");
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
             File.Move(tmp, CachePath, true); // net6 单 API 原子覆盖（无 Delete+Move 的空窗/半态窗口）
         }
@@ -247,15 +178,33 @@ internal static class SuiteRoster
             if (e == null || string.IsNullOrEmpty(e.Mod)) continue;
             if (!first) sb.Append(',');
             first = false;
-            sb.Append("{\"mod\":").Append(JsonW.Str(e.Mod))
-              .Append(",\"version\":").Append(JsonW.Str(e.Version))
+            sb.Append("{\"mod\":").Append(JsonW.Str(e.Mod));
+            if (!string.IsNullOrEmpty(e.Display)) sb.Append(",\"display\":").Append(JsonW.Str(e.Display));
+            if (!string.IsNullOrEmpty(e.Summary)) sb.Append(",\"summary\":").Append(JsonW.Str(e.Summary));
+            if (e.Versions != null)
+            {
+                sb.Append(",\"versions\":[");
+                var fv = true;
+                foreach (var v in e.Versions)
+                {
+                    if (!fv) sb.Append(',');
+                    fv = false;
+                    sb.Append("{\"version\":").Append(JsonW.Str(v.Version))
+                      .Append(",\"stage\":").Append(JsonW.Str(v.Stage ?? RepoClient.StageRelease))
+                      .Append(",\"md5\":").Append(JsonW.Str(v.Md5));
+                    if (!string.IsNullOrEmpty(v.Date)) sb.Append(",\"date\":").Append(JsonW.Str(v.Date));
+                    if (!string.IsNullOrEmpty(v.Notes)) sb.Append(",\"notes\":").Append(JsonW.Str(v.Notes));
+                    sb.Append('}');
+                }
+                sb.Append("]}");
+                continue;
+            }
+            sb.Append(",\"version\":").Append(JsonW.Str(e.Version))
               .Append(",\"asset\":").Append(JsonW.Str(e.Asset))
               .Append(",\"md5\":").Append(JsonW.Str(e.Md5))
               .Append(",\"gamekb\":").Append(JsonW.Str(e.Gamekb))
               .Append(",\"assetUrl\":").Append(JsonW.Str(e.AssetUrl));
             if (!string.IsNullOrEmpty(e.Guid)) sb.Append(",\"guid\":").Append(JsonW.Str(e.Guid));
-            if (!string.IsNullOrEmpty(e.Display)) sb.Append(",\"display\":").Append(JsonW.Str(e.Display));
-            if (!string.IsNullOrEmpty(e.Summary)) sb.Append(",\"summary\":").Append(JsonW.Str(e.Summary));
             if (!string.IsNullOrEmpty(e.Dll)) sb.Append(",\"dll\":").Append(JsonW.Str(e.Dll));
             if (!string.IsNullOrEmpty(e.Notes)) sb.Append(",\"notes\":").Append(JsonW.Str(e.Notes));
             sb.Append('}');
@@ -263,7 +212,4 @@ internal static class SuiteRoster
     }
 
     private static void Log(string msg) => ModCenterPlugin.Log(msg);
-
-    private static string GetStr(JsonElement e, string prop) =>
-        e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }

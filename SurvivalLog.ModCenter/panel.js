@@ -135,7 +135,7 @@
    * errOpen={entryIdx:true}=堆栈展开态（切选/新数据清）；gameVer=MC_ERR_DATA 附带的游戏版本
    * （复制环境头用）。 */
   var S = { host: null, root: null, side: null, cfg: null, sub: null, toastEl: null, patchBtn: null, pvBtn: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
-  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', pvOpen: false, pvMdl: false, pvWait: false, pvKey: '', pvMsg: null, pvShown: null };
+  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', pvOpen: false, pvMdl: false, pvShown: null };
   var ORD = { src: null }; // v2 任务 9：拖拽源 guid（null=无拖拽会话；T10 带出①：改存 guid 防拖拽中键盘重排错位）
   var TH = Object.create(null); // 滑条 100ms 节流句柄表
   var uninstTimer = null;       // v2 任务 10：MC_UNINST_DATA 等待超时句柄
@@ -143,7 +143,6 @@
   var verTimer = null;          // 套件名单单源任务 13：MC_VER_DATA 等待超时句柄
   var verData = null;           // 任务 13：最近版本台账 {repoKey,name,current,versions}（降级确认「返回」重渲列表用）
   var chkTimer = null;          // v3.3：MC_CHK 检查超时兜底句柄（busy 复位）
-  var pvTimer = null;
 
   var CSS = ''
     + '#__mc_overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(5,6,10,.8);}'
@@ -315,8 +314,6 @@
     + '#__mc_overlay .__mc-btn{background:#0f1219;border:1px solid #2a2f3d;color:#9aa0ad;border-radius:7px;padding:6px 14px;font-size:12.5px;cursor:pointer;font-family:inherit;}'
     + '#__mc_overlay .__mc-btn:hover{border-color:#e8a33d;color:#e8a33d;}'
     + '#__mc_overlay .__mc-btn.__mc-preview-on{color:#e8a33d;}'
-    + '#__mc_overlay .__mc-btn.__mc-preview-invalid,#__mc_overlay .__mc-btn.__mc-preview-invalid:hover{color:#f87171;}'
-    + '#__mc_overlay .__mc-btn.__mc-preview-invalid:hover{border-color:#f87171;}'
     + '#__mc_overlay .__mc-btn.__mc-btn-pri{border-color:rgba(232,163,61,.5);color:#e8a33d;background:rgba(232,163,61,.1);}'
     + '#__mc_overlay .__mc-btn.__mc-btn-pri:hover{background:rgba(232,163,61,.18);}'
     + '#__mc_overlay .__mc-btn:disabled{opacity:.4;cursor:not-allowed;}'
@@ -376,9 +373,6 @@
     + '#__mc_overlay .__mc-ok{color:#4ade80;font-size:11.5px;}'
     + '#__mc_overlay .__mc-risk{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11.5px;line-height:1.6;background:rgba(127,29,29,.18);border:1px solid rgba(248,113,113,.25);color:#fca5a5;}'
     + '#__mc_overlay .__mc-pv-note{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:11.5px;line-height:1.6;background:rgba(232,163,61,.10);border:1px solid rgba(232,163,61,.25);color:#e8a33d;}'
-    + '#__mc_overlay .__mc-pv-msg{margin-top:6px;font-size:12px;line-height:1.6;}'
-    + '#__mc_overlay .__mc-pv-err{color:#f87171;}'
-    + '#__mc_overlay .__mc-pv-warn{color:#e8a33d;}'
     + '#__mc_overlay .__mc-btn.__mc-btn-blue{border-color:rgba(96,165,250,.45);color:#60a5fa;}'
     + '#__mc_overlay .__mc-btn.__mc-btn-blue:hover{background:rgba(96,165,250,.1);}'
     + '#__mc_overlay .__mc-btn.__mc-btn-org{border-color:rgba(251,191,36,.5);color:#fbbf24;}'
@@ -2019,62 +2013,38 @@
     return h;
   }
 
-  function clearPvTimer() {
-    if (pvTimer != null) { clearTimeout(pvTimer); pvTimer = null; }
-  }
-
   function resetPreview() {
-    clearPvTimer();
-    ST.pvOpen = false; ST.pvMdl = false; ST.pvWait = false; ST.pvKey = ''; ST.pvMsg = null;
-    if (S.mdl) S.mdl.removeAttribute('aria-busy');
+    ST.pvOpen = false; ST.pvMdl = false;
   }
 
   function previewStateOf() {
     var se = ST.snap && ST.snap.self;
-    return se && se.preview ? se.preview : '';
+    return !!(se && se.preview === 'on');
   }
 
   function previewModalHtml() {
-    var pv = previewStateOf();
     var h = '<h3>' + chipHtml('amber', icSvg('eye')) + '\u9884\u89c8</h3>';
-    if (pv === 'on') {
+    if (previewStateOf()) {
       return h + '<div class="__mc-m-sec"><div class="__mc-m-txt"><b style="color:#e8e6e0">\u9884\u89c8\u5df2\u5f00\u542f</b>\u3002\u5217\u8868\u91cc\u5e26\u300c\u9884\u89c8\u300d\u6807\u8bb0\u7684\u5c31\u662f\u9884\u89c8\u7248\u3002</div></div>'
         + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">\u5173\u95ed</button>'
-        + '<button type="button" class="__mc-btn __mc-btn-mini" data-pact="clear">\u5173\u95ed\u9884\u89c8</button></div>';
+        + '<button type="button" class="__mc-btn __mc-btn-mini" data-pact="off">\u5173\u95ed\u9884\u89c8</button></div>';
     }
-    var msg = ST.pvWait ? null : (ST.pvMsg || (pv === 'invalid' ? 'invalid' : null));
-    var dis = ST.pvWait ? ' disabled' : '';
-    var warn = msg === 'failed';
-    h += '<div class="__mc-m-sec"><div class="__mc-m-txt">\u8f93\u5165\u4f5c\u8005\u53d1\u7684\u79d8\u94a5\uff0c\u5c31\u80fd\u5728\u5217\u8868\u91cc\u770b\u5230\u9884\u89c8\u7248 mod \u5e76\u66f4\u65b0\u3002<br>\u9884\u89c8\u7248\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002</div></div>'
-      + '<div class="__mc-m-sec"><input type="text" style="width:100%" placeholder="\u7c98\u8d34\u79d8\u94a5\uff08\u6ce8\u610f\u5927\u5c0f\u5199\uff09" aria-label="\u9884\u89c8\u79d8\u94a5" spellcheck="false"' + dis + ' value="' + esc(ST.pvKey) + '"'
-      + (msg ? ' aria-describedby="__mc_pv_msg"' : '') + '>'
-      + (msg
-        ? '<div class="__mc-pv-msg ' + (warn ? '__mc-pv-warn' : '__mc-pv-err') + '" id="__mc_pv_msg" role="' + (warn ? 'status' : 'alert') + '">'
-          + (warn ? '\u9a8c\u8bc1\u5931\u8d25\uff0c\u7a0d\u540e\u518d\u8bd5' : '\u79d8\u94a5\u4e0d\u5bf9\uff0c\u6838\u5bf9\u540e\u518d\u8bd5') + '</div>'
-        : '')
-      + '</div>'
-      + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close"' + dis + '>\u53d6\u6d88</button>'
-      + '<button type="button" class="__mc-btn __mc-btn-pri" data-pact="activate"' + dis + '>' + (ST.pvWait ? '\u9a8c\u8bc1\u4e2d\u2026' : '\u6fc0\u6d3b') + '</button></div>';
-    return h;
+    return h + '<div class="__mc-m-sec"><div class="__mc-m-txt">\u6253\u5f00\u540e\uff0c\u5217\u8868\u91cc\u4f1a\u51fa\u73b0\u5e26\u300c\u9884\u89c8\u300d\u6807\u8bb0\u7684 mod\uff0c\u53ef\u4ee5\u62a2\u5148\u66f4\u65b0\u3002<br>\u9884\u89c8\u7248\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002\u73b0\u5728\u8fd8\u6ca1\u6709\u9884\u89c8\u7248\u7684\u8bdd\uff0c\u5217\u8868\u4e0d\u4f1a\u6709\u53d8\u5316\u3002</div></div>'
+      + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-pact="close">\u53d6\u6d88</button>'
+      + '<button type="button" class="__mc-btn __mc-btn-pri" data-pact="on">\u5f00\u542f\u9884\u89c8</button></div>';
   }
 
   function bindPreviewModal() {
     if (!S.mdl) return;
-    if (ST.pvWait) S.mdl.setAttribute('aria-busy', 'true');
-    else S.mdl.removeAttribute('aria-busy');
-    var inp = S.mdl.querySelector('input[type="text"]');
-    if (inp) inp.addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      previewActivate();
-    });
-    var go = S.mdl.querySelector('[data-pact="activate"]');
-    if (go) go.addEventListener('click', function (e) { e.stopPropagation(); previewActivate(); });
-    var clr = S.mdl.querySelector('[data-pact="clear"]');
-    if (clr) clr.addEventListener('click', function (e) {
+    var on = S.mdl.querySelector('[data-pact="on"]');
+    if (on) on.addEventListener('click', function (e) {
       e.stopPropagation();
-      window.__mcOutbox.push({ type: 'MC_PREVIEW_CLEAR' });
-      closeModal();
+      window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', on: true });
+    });
+    var off = S.mdl.querySelector('[data-pact="off"]');
+    if (off) off.addEventListener('click', function (e) {
+      e.stopPropagation();
+      window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', on: false });
     });
     var closes = S.mdl.querySelectorAll('[data-pact="close"]');
     for (var i = 0; i < closes.length; i++)
@@ -2088,38 +2058,13 @@
     ST.pvMdl = true;
   }
 
-  function previewActivate() {
-    if (ST.pvWait || !S.mdl) return;
-    var inp = S.mdl.querySelector('input[type="text"]');
-    var key = inp ? String(inp.value || '').trim() : '';
-    if (!key) return;
-    ST.pvKey = key; ST.pvWait = true; ST.pvMsg = null;
-    renderPreviewModal();
-    window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', key: key });
-    clearPvTimer();
-    pvTimer = setTimeout(function () {
-      pvTimer = null;
-      onPreviewResult({ state: 'failed' });
-    }, 10000);
-  }
-
   function openPreviewModal() {
-    clearPvTimer();
-    ST.pvOpen = false; ST.pvWait = false; ST.pvKey = ''; ST.pvMsg = null;
+    ST.pvOpen = false;
     openModal(previewModalHtml());
     ST.pvMdl = modalOpen();
     if (!ST.pvMdl) return;
     ST.pvOpen = true; ST.pvShown = previewStateOf();
     bindPreviewModal();
-  }
-
-  function onPreviewResult(ev) {
-    if (!ST.pvWait) return;
-    ST.pvWait = false; clearPvTimer();
-    if (!ST.pvMdl || !modalOpen()) { ST.pvOpen = false; return; }
-    if (ev.state === 'on') { closeModal(); return; }
-    ST.pvMsg = ev.state === 'invalid' ? 'invalid' : 'failed';
-    if (S.mdl) renderPreviewModal();
   }
 
   /* ---- v2 任务 8：更新确认弹窗（v3 精简：版本对比一行 + 告警红字（仅异常时）+ 一句生效说明）----
@@ -3085,7 +3030,6 @@
     if (!S.pvBtn) return;
     var cls = '', txt = '\u9884\u89c8';
     if (se.preview === 'on') { cls = ' __mc-preview-on'; txt = '\u9884\u89c8\u5df2\u5f00\u542f'; }
-    else if (se.preview === 'invalid') { cls = ' __mc-preview-invalid'; txt = '\u9884\u89c8\u5df2\u5931\u6548'; }
     S.pvBtn.textContent = txt;
     S.pvBtn.className = '__mc-btn __mc-btn-mini __mc-preview' + cls;
     if (cls) S.pvBtn.removeAttribute('aria-label');
@@ -3107,7 +3051,7 @@
     ST.snap = snapshot;
     if (ST.sel == null && snapshot && snapshot.mods && snapshot.mods.length) ST.sel = snapshot.mods[0].guid;
     renderAll();
-    if (ST.pvOpen && ST.pvMdl && !ST.pvWait && modalOpen() && previewStateOf() !== ST.pvShown) { ST.pvMsg = null; renderPreviewModal(); }
+    if (ST.pvOpen && ST.pvMdl && modalOpen() && previewStateOf() !== ST.pvShown) renderPreviewModal();
   };
 
   /* ---- v2 任务 8：MC_DL 进度 → 仓库行按钮就地态 + 弹窗进度条（弹窗不重建，裁定 6） ---- */
@@ -3135,7 +3079,7 @@
     /* MC_SET_OK 不二次 toast：改值瞬间已按徽标 toast，OK 回执仅落 __mcLastEvent 供断言 */
     /* C# 推送 toast（v4：带 badge 生效标识；small 给定则作小行，配色/停留随 badge） */
     if (event && event.type === 'MC_TOAST') {
-      if (!(ST.pvMdl && (event.main === '\u9884\u89c8\u5df2\u5f00\u542f' || event.main === '\u79d8\u94a5\u4e0d\u5bf9'))) toastRaw(event.main || '', event.small || '', event.badge);
+      if (!(ST.pvMdl && event.main === '\u9884\u89c8\u5df2\u5f00\u542f')) toastRaw(event.main || '', event.small || '', event.badge);
       /* v2 任务 10：卸载明细等待期间到达的 toast = C# 拒绝路径（如"不在链上"）——撤掉
        * 等待壳，避免 5s 后显示误导性的"明细读取超时"。 */
       if (ST.uninstGuid != null) {
@@ -3187,7 +3131,6 @@
     if (event && event.type === 'MC_UNINST_DATA') onUninstData(event);
     /* 套件名单单源任务 13：版本台账（MC_VER_DATA）→ 占位壳换版本列表 */
     if (event && event.type === 'MC_VER_DATA') onVerData(event);
-    if (event && event.type === 'MC_PREVIEW_RESULT') onPreviewResult(event);
     /* v2 任务 11：冲突详情（MC_CF_DATA）→ 占位壳换真卡片（L1 卡片 + L3 同域卡） */
     if (event && event.type === 'MC_CF_DATA') onCfData(event);
     /* 任务 16：错误日志数据（MC_ERR_DATA）——存 ST.errRows/gameVer；错误视图开着才重绘

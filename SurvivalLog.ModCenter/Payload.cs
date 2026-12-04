@@ -422,9 +422,9 @@ public sealed class RepoData
 /// <summary>
 /// 版本台账数据（spec 2026-11-21 §6 版本自由选择，MC_VER_GET {repoKey} → MC_VER_DATA 推送体，
 /// __mcEvent 通道）：current=本地版本（_repoRows 该仓 Local；null=未安装，JSON null 同
-/// <see cref="RepoRowInfo"/>.Local 口径），versions=台账全集（<see cref="RepoClient.FetchVersionsEx"/>
-/// 原序返回，发布侧最新在前；预览 mod 合并预览台账后由 VersionCatalog.SortNewestFirst 按版本
-/// 新→旧稳定排序；date/notes 可选字段缺失=null，面板降级不显示）。序列化手写
+/// <see cref="RepoRowInfo"/>.Local 口径），versions=当前可见的版本列表（v2.5.0 统一对象：新格式名单行
+/// 取行内 versions，数组新的在前；旧格式名单行由 <see cref="RepoClient.FetchVersionsEx"/> 原序返回，
+/// 发布侧最新在前；date/notes 可选字段缺失=null，面板降级不显示）。序列化手写
 /// StringBuilder（AOT 零反射纪律，同 <see cref="RepoData"/>）。
 /// </summary>
 public sealed class VerListData

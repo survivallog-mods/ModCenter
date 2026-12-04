@@ -71,7 +71,7 @@ public sealed class ModCenterPlugin : BasePlugin
     // 并跑一轮 PatchScan.Scan() dry-run；证据落 BepInEx/ModCenter_patchscan.txt（硬规则 9）。
     internal static ConfigEntry<bool> DebugPatchScan;
 
-    internal static ConfigEntry<string> PreviewKey;
+    internal static ConfigEntry<bool> PreviewEnabled;
     internal static ConfigEntry<bool> DebugDevChannel;
 
     public override void Load()
@@ -100,8 +100,8 @@ public sealed class ModCenterPlugin : BasePlugin
             "拉取失败时用上次结果。形如 'https://<bucket>.cos.<region>.myqcloud.com'；换 CDN 域名时改这里。");
         NetworkDownloadTimeoutMs = Config.Bind("Network", "DownloadTimeoutMs", 60000,
             "下载 zip 资产的超时，毫秒。超时即失败降级（半成品 .part 会被清理），不重试。");
-        PreviewKey = Config.Bind("Preview", "Key", "",
-            "预览秘钥（作者发的口令）。填对后能看到预览版 mod；留空 = 只看正式版");
+        PreviewEnabled = Config.Bind("Preview", "Enabled", false,
+            "预览版开关。打开后列表里会出现带「预览」标记的 mod，可以抢先更新；预览版可能不稳定，遇到问题请反馈给作者。");
 
         DebugNetSelfTest = Config.Bind("Debug", "NetSelfTest", false,
             "网络自诊断探针（默认关，仅供开发验证）。true 时启动 10 秒后对 RobotSpeed\n" +
@@ -543,6 +543,7 @@ internal static class NetProbe
             // ① fetch：suite.json 1 次直拉 → 取 RobotSpeed 名单行（失败=null 秒级返回，不抛）
             var suite = await RepoClient.FetchSuite();
             var info = suite.Suite?.Find(i => string.Equals(i.Mod, TargetRepo, StringComparison.OrdinalIgnoreCase));
+            if (info != null) info = RepoClient.EffectiveOf(info, PreviewChannel.Enabled); // v2.5.0：名单原样行 → 生效行
             var fetchMs = watch.ElapsedMilliseconds;
             if (info == null)
             {
@@ -654,7 +655,11 @@ internal static class RepoProbe
             else
             {
                 var byMod = new Dictionary<string, RepoClient.UpdateInfo>(StringComparer.OrdinalIgnoreCase);
-                foreach (var i in suite.Suite) byMod[i.Mod] = i;
+                foreach (var i in suite.Suite)
+                {
+                    var eff = RepoClient.EffectiveOf(i, PreviewChannel.Enabled); // v2.5.0：名单原样行 → 生效行
+                    if (eff != null) byMod[i.Mod] = eff;
+                }
                 foreach (var r in _rows)
                 {
                     if (byMod.TryGetValue(r.RepoKey, out var info))

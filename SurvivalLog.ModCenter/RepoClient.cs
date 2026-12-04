@@ -17,6 +17,8 @@ namespace SurvivalLog.ModCenter;
 /// 发布侧 = 套件根 publish-index.ps1 聚合脚本）；行内 AssetUrl 统一重写为桶内 zip 直连，
 /// 下载走 <see cref="DownloadAsset"/>。逐仓 GitHub 补查（FetchLatest/FetchLatestEx，含 403
 /// 限流通道）已随名单单源删除——失败即 Status=0，调用方按名单缓存（SuiteRoster）或空表降级。
+/// v2.5.0 统一对象：名单一个 mod 一条、版本都在行内 versions[]（stage 标明 preview/release），
+/// 逐仓 update.json / versions.json 不再是检查入口（仅旧格式名单保留 versions.json 台账兜底）。
 /// 供决策层 / 面板仓库页 / 自诊断探针消费。
 ///
 /// 线程纪律（控制器裁定 1）：本类全部 HTTP 调用只在后台线程跑（调用方 Task.Run 起任务，
@@ -83,26 +85,32 @@ public static class RepoClient
         }
     }
 
-    /// <summary>更新信息（拆仓设计 §6 五字段 + zip 资产直连 URL——URL 已含镜像映射前的原始形态，
-    /// 映射在 <see cref="DownloadAsset"/> 内做，两次调用间改 cfg 即时生效）。
-    /// v2.2.0：+Notes 发版说明（CHANGELOG 本版节原文，发布侧自动带；**可选字段**——旧源缺失
-    /// = null，面板降级不显示，不参与完整性校验）。
-    /// v2.4.0：+Guid/Display/Summary/Dll 名单行四字段（套件名单单源 spec）——同 Notes 属
-    /// **可选字段**，旧源缺失 = null，不参与完整性校验。</summary>
+    /// <summary>版本阶段（v2.5.0 统一对象，名单 versions[] 行必填的 stage 枚举）。</summary>
+    public const string StagePreview = "preview";
+    public const string StageRelease = "release";
+
+    /// <summary>更新信息（名单行）。v2.5.0 统一对象后分两种形态：
+    /// <b>原样行</b>（<see cref="ParseMods"/> 产出，网络与本地缓存同形）：新格式行版本都在
+    /// <see cref="Versions"/>（平铺的版本字段为空）；旧格式行（发布侧过渡期仍在写）带平铺五字段 +
+    /// assetUrl，Versions=null。
+    /// <b>生效行</b>（<see cref="EffectiveOf"/> 产出，<see cref="SuiteRoster.Entries"/> 的元素）：每个 mod
+    /// 一行，Version/Asset/Md5/Notes/Stage 指向当前可见的最新版本，Versions = 当前可见的版本列表
+    /// （版本弹窗零请求；旧格式行为 null）。</summary>
     public sealed class UpdateInfo
     {
-        public string Mod;      // mod id（如 "RobotSpeed"）
+        public string Mod;      // mod id = 仓库名 = 桶内目录名（如 "RobotSpeed"）
         public string Version;  // 如 "1.7.1"
-        public string Asset;    // zip 资产文件名（如 "SurvivalLog.RobotSpeed_v1.7.0.zip"）
+        public string Asset;    // zip 资产文件名（如 "SurvivalLog.RobotSpeed_v1.7.0.zip"；新格式按 AssetOf 约定）
         public string Md5;      // zip 的 MD5（小写十六进制；校验属调用方，T8 消费）
-        public string Gamekb;   // 构建依据的 gamekb 快照版本（"适配到此"，T6 决策用）
-        public string AssetUrl; // zip 直连 URL（FetchSuite 已统一重写为桶内直连；镜像映射在 DownloadAsset 内做）
-        public string Notes;    // 发版说明（v2.2.0 可选：CHANGELOG 节原文，多行 markdown）
-        public string Guid;     // mod guid（v2.4.0 可选：套件名单行自带，名单单源）
-        public string Display;  // 显示名（v2.4.0 可选：缺 null 时面板用仓库名降级）
-        public string Summary;  // 一句话简介（v2.4.0 可选：缺 null 时面板不显示）
-        public string Dll;      // mod 程序集文件名（v2.4.0 可选：定位已装 dll 用）
-        public string Stage;
+        public string Gamekb;   // 仅旧格式行携带（新格式名单不再有此字段）
+        public string AssetUrl; // zip 直连 URL（桶内直连；镜像映射在 DownloadAsset 内做）
+        public string Notes;    // 发版说明（CHANGELOG 节原文，多行 markdown）
+        public string Guid;     // mod guid（缺省走 SuiteRoster.GuidOf 约定）
+        public string Display;  // 显示名（缺 null 时面板用仓库名降级）
+        public string Summary;  // 一句话简介（缺 null 时面板不显示）
+        public string Dll;      // mod 程序集文件名（定位已装 dll 用；缺省走 SuiteRoster.DllOf 约定）
+        public string Stage;    // "preview" = 预览版；null = 正式版
+        public List<VersionInfo> Versions; // v2.5.0：见类注释；null = 旧格式行
     }
 
     // ============ v2.0.6：聚合检查（spec 2026-11-07 单轮检查；v2.4.0 起名单单源唯一入口） ============
@@ -126,14 +134,7 @@ public static class RepoClient
         {
             var json = await GetString(CosBase + "/suite.json", CheckTimeoutMs);
             var parsed = ParseSuiteJson(json);
-            if (parsed != null)
-            {
-                // 下载也走桶：assetUrl 统一重写为桶内 zip 直连（suite.json 文件本身可能还是
-                // GitHub 形态——publish-index 未切/双发过渡期；重写幂等，以桶内布局为准）
-                foreach (var i in parsed.Suite)
-                    i.AssetUrl = AssetUrlOf(i.Mod, i.Asset);
-                return parsed;
-            }
+            if (parsed != null) return new SuiteResult { Suite = parsed, Status = 200 };
             ModCenterPlugin.Log("warn fetch suite 解析不符（零行/结构坏）");
         }
         catch (Exception e)
@@ -144,89 +145,93 @@ public static class RepoClient
     }
 
     /// <summary>桶内 zip 直连 URL（v2.4.0）：&lt;CosBase&gt;/mods/&lt;repoKey&gt;/&lt;asset&gt;。
-    /// 供 FetchSuite 行重写与决策/面板层拼装（repoKey/asset 均来自名单行，受控输入免编码）。
+    /// 供名单行重写与决策/面板层拼装（repoKey/asset 均来自名单行，受控输入免编码）。
     /// CosBase 未配置时返回相对形态（调用方不可直连，仅在 FetchSuite 失败前置场景出现）。</summary>
     public static string AssetUrlOf(string repoKey, string asset) => CosBase + "/mods/" + repoKey + "/" + asset;
 
-    /// <summary>解析 suite.json 聚合文件（COS 桶根，发布侧 publish-index.ps1 产出）：
-    /// mods 数组逐行五字段 + assetUrl 校验，行契约不完整丢行（该 mod 不进本轮名单——无逐仓
-    /// 补查）；至少 1 行成功返回 SuiteResult(Status=200)，结构不符（非对象/无 mods 数组）或
-    /// 零行返回 null（调用方按名单缓存/空表降级）。JSON 语法坏抛 JsonException，由调用方 catch。</summary>
-    private static SuiteResult ParseSuiteJson(string json)
-    {
-        var list = ParseSuiteRows(json);
-        return list == null || list.Count == 0 ? null : new SuiteResult { Suite = list, Status = 200 };
-    }
+    /// <summary>版本包名约定（各仓 release.ps1 打包命名）：<c>SurvivalLog.&lt;Mod&gt;_v&lt;version&gt;.zip</c>。
+    /// 新格式名单行不写 asset，按此推导。</summary>
+    public static string AssetOf(string repoKey, string version) => "SurvivalLog." + repoKey + "_v" + version + ".zip";
 
-    private static List<UpdateInfo> ParseSuiteRows(string json)
+    /// <summary>解析 suite.json（COS 桶根）：根对象取 mods 数组 → <see cref="ParseMods"/>；结构不符
+    /// （非对象/无 mods 数组）或零行返回 null（调用方按名单缓存/空表降级）。JSON 语法坏抛
+    /// JsonException，由调用方 catch。</summary>
+    private static List<UpdateInfo> ParseSuiteJson(string json)
     {
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
             return null;
+        var list = ParseMods(mods);
+        return list == null || list.Count == 0 ? null : list;
+    }
+
+    /// <summary>解析本地名单缓存（BepInEx\ModCenter\suite-cache.json，与 suite.json 同形）：结构不符
+    /// 返回 null（调用方按坏缓存处理）；零行返回空表。</summary>
+    internal static List<UpdateInfo> ParseCacheJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object
+            || !doc.RootElement.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
+            return null;
+        return ParseMods(mods);
+    }
+
+    /// <summary>名单行解析（v2.5.0 统一对象，网络与缓存共用）：一个 mod 一条，缺 mod 丢行。
+    /// 新格式行：<c>versions</c> 数组在场 → 版本逐行走 <see cref="ParseVersionRows"/>（stage 必填），
+    /// 有效版本为零 = 坏行丢弃；display/summary（及过渡期的 guid/dll）照取。
+    /// 旧格式行（无 versions，发布侧过渡期仍在写）：平铺五字段 + assetUrl 齐全才收，Versions=null。</summary>
+    internal static List<UpdateInfo> ParseMods(JsonElement mods)
+    {
         var list = new List<UpdateInfo>();
         foreach (var m in mods.EnumerateArray())
         {
             if (m.ValueKind != JsonValueKind.Object) continue;
             var info = new UpdateInfo
             {
-                Mod = GetStr(m, "mod"), Version = GetStr(m, "version"), Asset = GetStr(m, "asset"),
-                Md5 = GetStr(m, "md5"), Gamekb = GetStr(m, "gamekb"), AssetUrl = GetStr(m, "assetUrl"),
-                Notes = GetStr(m, "notes"), // v2.2.0 可选：不参与丢行判定
+                Mod = GetStr(m, "mod"),
                 Guid = GetStr(m, "guid"), Display = GetStr(m, "display"),
-                Summary = GetStr(m, "summary"), Dll = GetStr(m, "dll"), // v2.4.0 可选：不参与丢行判定
+                Summary = GetStr(m, "summary"), Dll = GetStr(m, "dll"),
+                Version = GetStr(m, "version"), Asset = GetStr(m, "asset"),
+                Md5 = GetStr(m, "md5"), Gamekb = GetStr(m, "gamekb"), AssetUrl = GetStr(m, "assetUrl"),
+                Notes = GetStr(m, "notes"),
             };
-            if (string.IsNullOrEmpty(info.Mod) || string.IsNullOrEmpty(info.Version) ||
-                string.IsNullOrEmpty(info.Asset) || string.IsNullOrEmpty(info.Md5) ||
-                string.IsNullOrEmpty(info.Gamekb) || string.IsNullOrEmpty(info.AssetUrl))
-                continue; // 行契约不完整：丢行（该 mod 不进本轮名单）
+            if (string.IsNullOrEmpty(info.Mod)) continue;
+            if (m.TryGetProperty("versions", out var vs) && vs.ValueKind == JsonValueKind.Array)
+            {
+                info.Versions = ParseVersionRows(vs, info.Mod, true);
+                if (info.Versions.Count == 0) continue;
+            }
+            else if (string.IsNullOrEmpty(info.Version) || string.IsNullOrEmpty(info.Asset) ||
+                     string.IsNullOrEmpty(info.Md5) || string.IsNullOrEmpty(info.Gamekb) ||
+                     string.IsNullOrEmpty(info.AssetUrl))
+                continue; // 旧格式行契约不完整：丢行
             list.Add(info);
         }
         return list;
     }
 
-    public sealed class PreviewResult
+    /// <summary>名单原样行 → 生效行（v2.5.0 统一对象）：新格式行按预览开关取当前可见的最新版本——
+    /// 开 = versions[0]（数组新的在前）；关 = 第一个正式版本；全是预览版本而开关关着 = null
+    /// （该 mod 不显示）。生效行的 Versions = 当前可见的版本列表。旧格式行原样返回（Versions=null，
+    /// 版本列表仍走 <see cref="FetchVersionsEx"/> 旧通道）。</summary>
+    internal static UpdateInfo EffectiveOf(UpdateInfo raw, bool previewOn)
     {
-        public List<UpdateInfo> Suite;
-        public int Status;
-    }
-
-    public static string PreviewRootOf(string keyHash) => CosBase + "/preview/" + keyHash;
-
-    public static async Task<PreviewResult> FetchPreview(string keyHash)
-    {
-        try
+        if (raw.Versions == null) return raw;
+        List<VersionInfo> visible = raw.Versions;
+        if (!previewOn)
         {
-            var (status, body) = await GetStringStatus(PreviewRootOf(keyHash) + "/suite.json", CheckTimeoutMs);
-            if (status == 404) return new PreviewResult { Status = 404 };
-            if (status != 200)
-            {
-                ModCenterPlugin.Log($"warn fetch preview 失败: HTTP {status}");
-                return new PreviewResult { Status = 0 };
-            }
-            var rows = ParseSuiteRows(body);
-            if (rows == null)
-            {
-                ModCenterPlugin.Log("warn fetch preview 解析不符（结构坏）");
-                return new PreviewResult { Status = 0 };
-            }
-            foreach (var i in rows)
-            {
-                i.Stage = "preview";
-                i.AssetUrl = AssetUrlOf(i.Mod, i.Asset);
-            }
-            return new PreviewResult { Suite = rows, Status = 200 };
+            visible = new List<VersionInfo>();
+            foreach (var v in raw.Versions) if (v.Stage == null) visible.Add(v);
+            if (visible.Count == 0) return null;
         }
-        catch (Exception e)
+        var pick = visible[0];
+        return new UpdateInfo
         {
-            ModCenterPlugin.Log($"warn fetch preview 失败: {ErrText(e, keyHash)}");
-            return new PreviewResult { Status = 0 };
-        }
-    }
-
-    private static string ErrText(Exception e, string hide)
-    {
-        var text = e.GetType().Name + " " + e.Message;
-        return string.IsNullOrEmpty(hide) ? text : text.Replace(hide, "#", StringComparison.OrdinalIgnoreCase);
+            Mod = raw.Mod, Display = raw.Display, Summary = raw.Summary, Guid = raw.Guid, Dll = raw.Dll,
+            Version = pick.Version, Asset = pick.Asset, Md5 = pick.Md5,
+            AssetUrl = AssetUrlOf(raw.Mod, pick.Asset),
+            Notes = pick.Notes, Stage = pick.Stage, Versions = visible,
+        };
     }
 
     // ============ 版本台账（spec 2026-11-21 §6 版本自由选择） ============
@@ -237,15 +242,16 @@ public static class RepoClient
         public int Status;
     }
 
-    public static async Task<VersionResult> FetchVersionsEx(string repoKey, string root = null)
+    /// <summary>旧格式名单的版本台账兜底（&lt;CosBase&gt;/mods/&lt;repoKey&gt;/versions.json）：新格式名单的
+    /// 版本列表就在名单行里（<see cref="UpdateInfo.Versions"/>），不走本口。</summary>
+    public static async Task<VersionResult> FetchVersionsEx(string repoKey)
     {
         try
         {
-            var url = (root ?? CosBase) + "/mods/" + repoKey + "/versions.json";
-            var (status, body) = await GetStringStatus(url, CheckTimeoutMs);
+            var (status, body) = await GetStringStatus(CosBase + "/mods/" + repoKey + "/versions.json", CheckTimeoutMs);
             if (status == 404)
             {
-                if (root == null) ModCenterPlugin.Log($"warn fetch versions 404: {repoKey}");
+                ModCenterPlugin.Log($"warn fetch versions 404: {repoKey}");
                 return new VersionResult { Status = 404 };
             }
             if (status != 200)
@@ -259,23 +265,17 @@ public static class RepoClient
                 ModCenterPlugin.Log($"warn fetch versions 解析不符（零行/结构坏）: {repoKey}");
                 return new VersionResult { Status = 0 };
             }
-            if (root != null)
-                foreach (var v in parsed)
-                {
-                    v.Stage = "preview";
-                }
             return new VersionResult { Versions = parsed, Status = 200 };
         }
         catch (Exception e)
         {
-            ModCenterPlugin.Log($"warn fetch versions 失败: {repoKey} {ErrText(e, root)}");
+            ModCenterPlugin.Log($"warn fetch versions 失败: {repoKey} {e.GetType().Name} {e.Message}");
             return new VersionResult { Status = 0 };
         }
     }
 
-    /// <summary>解析 versions.json：versions 数组逐行六字段，version/asset/md5 缺失丢行
-    /// （该版本不可选），date/notes/gamekb 可选；保持数组原顺序（发布侧已最新在前）。
-    /// 结构不符（非对象/无 versions 数组）或零行返回 null；JSON 语法坏抛 JsonException
+    /// <summary>解析旧台账 versions.json：versions 数组 → <see cref="ParseVersionRows"/>（无 stage =
+    /// 正式）。结构不符（非对象/无 versions 数组）或零行返回 null；JSON 语法坏抛 JsonException
     /// 由调用方 catch。</summary>
     private static List<VersionInfo> ParseVersionsJson(string json)
     {
@@ -283,20 +283,35 @@ public static class RepoClient
         if (!doc.RootElement.TryGetProperty("versions", out var versions) || versions.ValueKind != JsonValueKind.Array)
             return null;
         var list = new List<VersionInfo>();
-        foreach (var r in versions.EnumerateArray())
+        foreach (var v in ParseVersionRows(versions, null, false))
+            if (!string.IsNullOrEmpty(v.Asset)) list.Add(v); // 旧台账行 asset 必填（缺 = 该版本不可选）
+        return list.Count == 0 ? null : list;
+    }
+
+    /// <summary>版本行解析（名单 versions[] 与旧台账共用）：version/md5 必填，缺一丢行；asset 缺省按
+    /// <see cref="AssetOf"/> 约定补（mod 为 null 时不补）；date/notes/gamekb 可选；保持数组原顺序。
+    /// 名单行（stageRequired）：stage 必填，只认 preview / release（release 归一为 null），否则丢行；
+    /// 旧台账行无 stage = 正式。</summary>
+    private static List<VersionInfo> ParseVersionRows(JsonElement rows, string mod, bool stageRequired)
+    {
+        var list = new List<VersionInfo>();
+        foreach (var r in rows.EnumerateArray())
         {
             if (r.ValueKind != JsonValueKind.Object) continue;
             var info = new VersionInfo
             {
                 Version = GetStr(r, "version"), Date = GetStr(r, "date"), Notes = GetStr(r, "notes"),
                 Asset = GetStr(r, "asset"), Md5 = GetStr(r, "md5"), Gamekb = GetStr(r, "gamekb"),
+                Stage = GetStr(r, "stage"),
             };
-            if (string.IsNullOrEmpty(info.Version) || string.IsNullOrEmpty(info.Asset) ||
-                string.IsNullOrEmpty(info.Md5))
-                continue; // 行契约不完整：丢行（该版本不进台账）
+            if (string.IsNullOrEmpty(info.Version) || string.IsNullOrEmpty(info.Md5)) continue;
+            if (string.Equals(info.Stage, StagePreview, StringComparison.OrdinalIgnoreCase)) info.Stage = StagePreview;
+            else if (stageRequired && !string.Equals(info.Stage, StageRelease, StringComparison.OrdinalIgnoreCase)) continue;
+            else info.Stage = null;
+            if (string.IsNullOrEmpty(info.Asset) && mod != null) info.Asset = AssetOf(mod, info.Version);
             list.Add(info);
         }
-        return list.Count == 0 ? null : list;
+        return list;
     }
 
     /// <summary>
@@ -401,10 +416,10 @@ public static class RepoClient
         e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }
 
-/// <summary>版本台账行（COS mods/&lt;repo&gt;/versions.json，发布侧 sync-cos.ps1 每次发版维护
-/// 并按桶内实际 zip 过滤）。与 <see cref="RepoClient.UpdateInfo"/> 五字段同构但独立成型：台账
-/// 是历史版本全集（最新在前），UpdateInfo 是单次更新动作描述；date/notes/gamekb 可选（旧台账
-/// 缺失 = null，面板降级不显示），version/asset/md5 由解析侧强制非空。</summary>
+/// <summary>版本台账行（名单 versions[] 的版本行；旧格式名单则为 COS mods/&lt;repo&gt;/versions.json 的行）。
+/// 与 <see cref="RepoClient.UpdateInfo"/> 五字段同构但独立成型：date/notes 可选（缺失 = null，面板降级
+/// 不显示），version/md5 由解析侧强制非空；asset 缺省按 <see cref="RepoClient.AssetOf"/> 约定补。
+/// Stage："preview" = 预览版本，null = 正式版本。</summary>
 public sealed class VersionInfo
 {
     public string Version; // 版本号（如 "1.7.1"，台账主键）
@@ -412,6 +427,6 @@ public sealed class VersionInfo
     public string Notes;   // 该版发版说明（可选：版本弹窗显示，多行 markdown）
     public string Asset;   // zip 资产文件名（如 "SurvivalLog.RobotSpeed_v1.7.0.zip"）
     public string Md5;     // zip 的 MD5（小写十六进制；校验属调用方）
-    public string Gamekb;  // 构建依据的 gamekb 快照版本（可选："适配到此"，降级确认参考）
-    public string Stage;
+    public string Gamekb;  // 仅旧台账行携带（新格式名单不再有此字段）
+    public string Stage;   // "preview" = 预览版本；null = 正式版本
 }

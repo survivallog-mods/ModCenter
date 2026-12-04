@@ -194,9 +194,9 @@ v2 在此之上补齐**生命周期闭环**（作者 2026-10-28 拍板，spec §
 | `CleanupRunner.cs` | 插件内的清理执行体（`public static Run()`，壳反射入口；**禁碰 IL2CPP 类型**）：marker 翻译 → pending 执行器（含引导壳槽守卫 / 自操作两阶段）→ ModifyLoadOrder postfix → 目录 sweep；`OrderReorder` 纯函数（依赖保护）；自证 `MCCleaner_loaded.txt` / `MCCleaner_ops.txt`（文件名沿用 T1/T2 证据格式，内容加程序集版本） |
 | `MCShell/ShellPatcher.cs` | 永久冻结引导壳（`BasePatcher`）：墓碑分支 → 自更新预置 → 定位本体/LoadFrom/反射调 `CleanupRunner.Run()`；任何异常自吞写 `MCShell_loaded.txt`，绝不阻断启动 |
 | `MCShell/MCShell.csproj` | 壳 csproj（net6.0，`<Version>1.0.0</Version>` 固定属性占位、非版本线）；只引用 BepInEx.Core / BepInEx.Preloader.Core（`Private=false`）；**不引用插件项目**（反射解耦） |
-| `SuiteRoster.cs` | 套件名单单源的客户端驻留副本（主线程）：启动 `LoadCache` 读 `BepInEx\ModCenter\suite-cache.json`、检查成功后 `Apply` 整体替换并重写缓存；内存分**正式表 + 预览表**，`Merge` 叠加成生效名单 `Entries`（预览版本严格高于正式版本才原位替换），缓存文件顶层 `preview` 数组存预览行（`mods` 仍只有正式行）；§11.4 |
-| `PreviewChannel.cs` | 预览秘钥与预览状态的内存驻留：cfg 读取、哈希、状态机；主线程（§11.4） |
-| `suite\tools\stage.ps1` / `promote.ps1` | 发布侧：发预览/撤出、转正；不在本仓，位于套件 tools（§11.3） |
+| `SuiteRoster.cs` | 统一对象名单的客户端驻留副本（主线程）：启动 `LoadCache` 读 `BepInEx\ModCenter\suite-cache.json`、检查成功后 `Apply` 整体替换并重写缓存；内存存原样行，按预览开关过 `RepoClient.EffectiveOf` 得生效名单 `Entries`（开关切换 `SetPreview` 就地重建）；§11.2 |
+| `PreviewChannel.cs` | 预览开关 cfg `Preview.Enabled` 的读写口（纯开关，无秘钥无状态机）；主线程（§11.3） |
+| `suite\tools\stage.ps1` | 发布侧：发预览/撤出预览（版本行并入桶根 `suite.json`）；不在本仓，位于套件 tools（§11.9） |
 
 ### 2.5 启动时序（每次 boot）
 
@@ -281,8 +281,7 @@ v2 在此之上补齐**生命周期闭环**（作者 2026-10-28 拍板，spec §
 | `MC_SCAN` | — | L2 重扫（主线程）→ 推新快照 + `MC_SCAN_DATA` |
 | `MC_RESTART` | — | FlushDirty → 拉分离进程（PID 精确等待→9s→steam 协议重拉）→ 1.6s 后 `Application.Quit()`；请求失败不退出 |
 | `MC_PENDING_UNDO` | — | 删除 `pending.json`（ops+order 全清）+ 删除自更新预置 flag（T16）→ 同拍推快照/摘要 + toast |
-| `MC_PREVIEW_SET` | `key` | 激活预览：去首尾空白写 cfg 并落盘，立即起一轮检查（不受冷却）；已有检查在跑则结束后再起一轮；结果经 `MC_PREVIEW_RESULT` 与 toast 回报 |
-| `MC_PREVIEW_CLEAR` | — | 关闭预览：清 cfg、丢弃预览行并重写缓存、就地重建仓库行、推快照与仓库数据 |
+| `MC_PREVIEW_SET` | `on` | 预览开关：写 cfg `Preview.Enabled`、清版本台账缓存、名单就地重建生效行（不重新拉取）、推快照与仓库数据 + toast；值没变直接返回（§11.3） |
 
 ### 3.2 出（C# → 面板）
 
@@ -300,7 +299,6 @@ v2 在此之上补齐**生命周期闭环**（作者 2026-10-28 拍板，spec §
 | `MC_UNINST_DATA` | `{type,guid,name,self,files[],note?}` | 卸载明细（BepInEx 根相对路径）；`self=true` 为 ModCenter 自身 |
 | `MC_CF_DATA` | `{type,guid,cards[]}` | 冲突卡片：`{lv,tag,title,who[],reason,tips[]}`；不在链上回空 `cards` |
 | `MC_SCAN_DATA` | `{type,at,patched,game,total,routed,unknown,framework,ms,scope,error,items[],frameItems[]}` | L2 扫描汇总；`framework`=框架侧未计入组数，`frameItems`=披露明细；`items[].owners[]`/`frameItems[].owners[]`=显示名（v3：套件中文名/第三方插件名/`未知来源（id）`） |
-| `MC_PREVIEW_RESULT` | `{type,state}` | 激活触发的那一轮的结果：`on` / `invalid` / `failed`（本轮没拿到）；先于同轮快照推送 |
 
 ### 3.3 快照 `ics` 字段
 
@@ -1085,101 +1083,110 @@ v1 的第三方重启级禁用流程 = 面板写 `[DisabledTp]` marker → 游�
   （各仓 `-PackageOnly`）；N 网发布仍是作者另行确认的手工步骤，不自动化。
 - v1 历史迭代条目见附录 B「v1 §7」。
 
-## 11. 发布阶段（dev → preview → release）
+## 11. 统一对象：名单与版本（v2.5.0 起，含预览开关）
 
-> **临时方案**：后续计划改为服务器后端统一管控更新、预览与发布（含账号权限），后端方案另行设计；本节只求最小可用，不为后端铺路的抽象一律不做。动因、方案取舍与失败边界全表见 `docs\superpowers\specs\2026-11-29-release-stages-design.md`（下称「发布阶段 spec」）。
+> 设计原则（作者拍板）：**一个对象、一份名单**——版本信息只写在桶根 `suite.json` 的条目里，靠 `stage` 表达状态；
+> 预览只是一个开关，没有秘钥、没有校验、没有独立目录；ModCenter 只定规则、只管自己，不替别的 mod 把关版本号 /
+> 更新说明 / git 状态。数据结构单源见套件仓 `suite\docs\modcenter-integration-guide.md` §十 与
+> `survivallog-release` / `survivallog-manifest` skill；本节记客户端实现与过渡期处理。
 
-### 11.1 阶段模型与规则
+### 11.1 数据对象
 
-| 阶段 | 版本在哪 | 谁看得到 | 怎么推进 |
-|---|---|---|---|
-| 开发 dev | 仅本机（源码 + 本地构建的 dll），不上 COS | 作者 | `stage.ps1 -Stage preview` 发预览 |
-| 预览 preview | COS 预览区 + zip 在公开目录 | 填了秘钥的面板 | `promote.ps1` 转正 |
-| 正式 release | COS 公开面四件（现有） | 所有玩家 | — |
+**桶根 `suite.json`**：`{ "mods": [ { mod, display?, summary?, versions: [ { version, stage, date?, md5, notes? } ] } ] }`
+——一个 mod 一条；`versions` 新的在前；`stage` 必填，只有 `preview` / `release` 两个值。包名 / 下载地址 /
+GUID / dll 路径不写，按约定推导（`RepoClient.AssetOf` / `AssetUrlOf` / `SuiteRoster.GuidOf` / `DllOf`）。
+逐仓 `update.json` 面板不读；`mods/<M>/versions.json` 不再是版本来源（仅旧格式名单保留兜底）。
 
-- **同一个版本号走完三个阶段**：转正不重新构建、不换版本号，只把该版本的描述信息从预览区搬到公开区；**每次重新发布都换版本号**（含预览迭代）——面板只在远端版本大于本地时提示更新，同版本重发粉丝收不到。
-- **已发布 mod 的新版本进预览时两版并存**：普通玩家继续用上一个正式版，填了秘钥的粉丝看到更新提示；**跳过预览直发正式版**照旧用各仓 `release.ps1 -Yes`（热修复等场景），各仓 `release.ps1` 一行不改。
-- **「初始默认 dev」是隐式的**（没发布过就是开发阶段，仓内不放任何标记）；**版本不高于正式版的预览行一律被面板忽略**（直发正式版或转正后的残留记录不会生效）。公开面文件语义保持「只有正式版」，旧客户端零影响；ModCenter 自身约定不发预览区，客户端不做特判。
+**dll 内嵌 `modcenter.json`（mcSpec 3）**：同一个对象的配置页部分——`{ mcSpec: 3, display?, summary?, usage?, groups[] }`，
+mod 标识取 dll 文件名（`SurvivalLog.<Mod>.dll`），清单与 dll 同一次构建、永远同版本。与 mcSpec 2 的差别见 §11.5。
 
-### 11.2 COS 布局与秘钥
+### 11.2 解析与生效行（`RepoClient` / `SuiteRoster`）
 
-**预览根** `<CosBase>/preview/<哈希>/`；`<哈希>` = 秘钥去首尾空白后 UTF-8 的 SHA-256、小写十六进制（客户端 `PreviewChannel.KeyHashOf` 与发布侧 `Get-PreviewKeyHash` 同一算法）。
+- `RepoClient.ParseMods`（网络与本地缓存共用）逐行产出**原样行** `UpdateInfo`：新格式行版本都在 `Versions`
+  （`ParseVersionRows`：version / md5 必填，stage 必填且只认 `preview` / `release`，`release` 归一为 null；
+  asset 缺省按约定补；坏行丢弃，有效版本为零 = 整条丢弃）；**旧格式行**（无 `versions`、平铺五字段 +
+  assetUrl 齐全）原样收下、`Versions = null`——粉丝手里的 2.4.0 面板只认旧格式，发布侧过渡期仍在写。
+- `RepoClient.EffectiveOf(raw, previewOn)` 原样行 → **生效行**（`SuiteRoster.Entries` 的元素，每个可见 mod 一行）：
+  开关开 = `versions[0]`；关 = 第一个正式版本；全是预览版本而开关关着 = null（该 mod 不显示，已装的进第三方区）。
+  生效行的 `Versions` = 当前可见的版本列表。旧格式行原样返回。
+- `SuiteRoster`：存原样行 `_raw`，按 `PreviewChannel.Enabled` 重建 `_effective`（`Rebuild`）；`Apply`（检查成功）/
+  `LoadCache`（启动）/ `SetPreview`（开关切换，不重新拉取）三个入口都走它。缓存 `suite-cache.json` 与 suite.json
+  同形（`{"mods":[...]}`，手写序列化 `AppendRows`），旧缓存（平铺行）照样读；坏缓存移存 `.bad`。
+- **检查更新**：只拉 1 次桶根 `suite.json`（预览目录、秘钥哈希、`FetchPreview` 全部删除）。
 
-| 对象 | 内容 | 谁写 |
-|---|---|---|
-| `preview/<哈希>/suite.json` | 与公开 `suite.json` 同构，只列「有预览版本的 mod」；没有内容也要保留（`mods: []`）——删掉它等于让所有粉丝的秘钥失效 | `stage.ps1` / `promote.ps1` |
-| `preview/<哈希>/mods/<M>/update.json` | 与公开 update.json 同一契约（五字段 + notes），指最新预览版本 | `stage.ps1` |
-| `preview/<哈希>/mods/<M>/versions.json` | 只含发到过预览区的版本行，行内另带 `commit`（构建所在 commit，转正时 tag `--target` 用） | `stage.ps1` |
-| `mods/<M>/<asset>.zip` | 预览 zip **仍在公开目录**，与正式包同址；不给预览包加密，知道 URL 的人仍可下载 | `stage.ps1` |
+### 11.3 预览开关
 
-- **校验就是拉取本身**：`RepoClient.FetchPreview(hash)` 拉 `preview/<哈希>/suite.json`——`200` = 秘钥有效（**零行也是合法结果**，故不复用 `FetchSuite` 的「零行即失败」判定）、`404` = 秘钥无效、其余（超时 / 5xx / 解析失败）= 本次没拿到；`PreviewResult.Status` 记 200 / 404 / 0。
-- **秘钥**：作者发到粉丝群的一个共用口令，发布侧本地存 `suite\tools\secrets\preview-key.txt`（不入 git），首次 `stage.ps1` 发预览时自动生成 10 位口令（去掉易混淆的 0/O/1/I）并**只打印这一次**；**原文不进日志、不进快照**（面板 → C# 的 `MC_PREVIEW_SET` 批次写日志前把 `key` 打码，`MenuEntryInjector.DrainOutbox`），面板与日志只出现开 / 关 / 失效状态（拉取异常文案里的哈希由 `RepoClient.ErrText` 打码）。
-- **换秘钥**：把 `preview/<旧哈希>/` 整目录复制到 `preview/<新哈希>/`，更新本地秘钥文件，再删旧目录；持旧秘钥的粉丝看到「预览秘钥已失效」。手工命令，不做专门脚本。
+**cfg**：`Preview.Enabled`（bool，默认 false）、`Debug.DevChannel`。`PreviewChannel` 只是 cfg 的读写口
+（`Enabled` / `Set` / `DevChannel`），没有状态机。面板右上角「预览」→ 弹窗里「开启预览 / 关闭预览」→
+outbox `MC_PREVIEW_SET {on}` → `HandlePreviewSet`：写 cfg → `VersionCatalog.Clear()` → `SuiteRoster.SetPreview` →
+`RebuildRepoRows` → toast（「预览已开启」/「已关闭预览」）→ 同拍推快照与仓库数据。值没变直接返回；
+不涉及网络，没有竞态守卫。快照 `self.preview = "on"` 表示开（关不输出）。
 
-### 11.3 发布侧
+**代价（作者接受）**：没有秘钥校验，谁知道开关谁就能开；开关关着时预览版本对玩家不存在。
 
-两个共享脚本在套件仓 `suite\tools\`（不在本仓），是预览区对象**唯一**的增删入口（不手工删）。发预览（`stage.ps1`）以子进程调用各仓现成的 `release.ps1 -PackageOnly` 拿包——打包细节已分叉、留在各仓，阶段逻辑只写一份；转正（`promote.ps1`）不重新构建——zip 取本地 `release\` 下 MD5 与预览 `update.json` 一致的那份，否则从 COS 公开目录下载并校验 MD5。助手在 `suite-common.ps1`：`Get-PreviewKeyHash` / `Get-PreviewRoot` / `Read-CosJsonOptional` / `Remove-SuiteRow` / `Remove-CosObject`，`Upsert-SuiteRow` 增可选 `-SuiteUrl` / `-CosObject` / `-EnsureV2`（缺省行为不变）；主体包在 `Push-Location $env:TEMP` 里，避免 `coscli_output\` 弄脏工作区。
+### 11.4 版本列表（`MC_VER_GET`）
 
-**`stage.ps1`（发预览 / 撤出）**：`.\stage.ps1 -Mod <M> -Stage preview [-Yes] [-DryRun] [-Force]`、`.\stage.ps1 -Mod <M> -Remove [-Yes] [-DryRun]`；`-Stage` 目前只接受 `preview`（发预览时显式写出意图），省略时等同 `preview`（发预览是 `-Remove` 之外唯一的分支）；`-DryRun` 走完门槛与打包但不传任何对象。`-Remove` 撤出预览（残留感知）：固定顺序 ① 预览 `versions.json` → ② 从预览 `suite.json` 移除该行（`Remove-SuiteRow`，仅当预览表存在且仍有该行）→ ③ 预览 `update.json` 最后删，只删确认存在的对象——会删桶内对象，无 `-Yes` 时先列出再询问，`-DryRun` 只列不删；预览 `update.json` 已不在、但台账或行还在 → 「预览区有残留记录，仅清理」后只做清理，三者皆无 → 「该 mod 不在预览区」（均 `exit 0`），中途失败重跑同一命令即可。
+新格式名单行的版本列表就在行里：`VersionCatalog` 未命中时直接取生效行的 `Versions` 入驻并回推
+`MC_VER_DATA`（零请求；开关关着时只含正式版本，预览行带 `stage: "preview"`）。旧格式行才后台
+`RepoClient.FetchVersionsEx` 拉 `mods/<M>/versions.json`。名单换新（`Apply`）与开关切换都会 `VersionCatalog.Clear()`。
 
-- **七道门槛全在构建之前**（不过即拒：不构建、不上传）：① 仓存在；② CHANGELOG 无 `## v<` 占位节；③ CHANGELOG 有 `## v<版本>` 节；④ 工作区干净（`CHANGELOG.md` 的未提交改动放行）；⑤ 当前分支有上游且 `git fetch` 后 `@{u}..HEAD` 无未推送提交（转正时 GitHub tag 要打在这个 commit 上）；⑥ 版本高于公开 `mods/<M>/update.json` 的版本（公开没有则放行——不得覆盖已发布版本的同名 zip）；⑦ 该版本不在预览台账（在则拒绝，两种文案：预览 `suite.json` 行已是该版本 → 提示升版本号，否则是上次上传中断 → 提示加 `-Force` 续传；`-Force` 两者都可覆盖）。
-- 打包后校验 `%TEMP%\update.json` 的 `version` / `asset` 与 csproj 一致；上传 **zip 先、其余后**（中途失败不留下指向缺失 zip 的记录）；预览台账新行插顶（`date` = 当天，`commit` = 构建所在 commit 完整 sha），预览 `suite.json` 按 `mod` 原地替换或追加。不碰 GitHub，不改公开面的 `suite.json` / `update.json` / `versions.json`；失败即抛错，重跑同一命令即可，若失败发生在预览台账已上传之后，重跑需加 `-Force`（门槛 7 的拒绝文案会说明）。
-- **安装器 `pins` 注意事项**：套件发版按 `suite\version.json` 的 `pins` 取版本、不看阶段。预览中的 mod 在 `pins` 里必须钉在它的正式版本，不能写成预览版本、也不能删掉钉版，否则安装器会把预览版打进给全体玩家的套件。`stage.ps1` 每次发预览成功后打印这句提醒，靠纪律兜底（不改 `publish.ps1`）。
+### 11.5 配置清单 mcSpec 3（`ThirdParty.Parse`）
 
-**`promote.ps1`（转正）**：`.\promote.ps1 -Mod <M> [-Yes] [-DryRun]`，把 `<M>` 在预览区的最新版本原样转为正式版；整个操作只在开始前确认一次（无 `-Yes` 时在第一个写操作之前列出将创建的 GitHub release、将上传的公开对象、将删除的预览对象；`-DryRun` 不询问）。`-Mod` 与 `stage.ps1` 同款按仓目录真实大小写规范化（转正路径上仓目录不存在即拒绝）；公开 `suite.json` 行的身份（`Get-ModIdentity`）在确认之前算好，本地失败不会留下半转正状态。
+复用 mcSpec 2 的解析与投影，差别只在读哪些字段：
 
-- 预览区 `update.json` 不存在：有残留（预览 `versions.json` 或预览 `suite.json` 里还有它的行）→「预览区有残留记录，仅清理」；否则「该 mod 不在预览区」。预览版本**低于**公开版本 = 过期记录（期间直发过更新的正式版），只清理不转正；**等于也不跳步**——可能是上次转正中途失败，照常走完全部步骤（各步幂等）再清理。
-- **转正顺序固定**：① GitHub release——tag `v<版本>` 不存在则 `gh release create`，**`--target` 指向预览台账行记录的构建 commit**（发预览到转正之间作者会继续提交，远端 HEAD 已前移；台账行没有 `commit` 时退回远端默认分支 HEAD 并打印警告）；release 已存在时先 `gh release view <tag> --json assets` 核对：两个资产齐全则跳过，缺任一则 `gh release upload … --clobber` 补传（`gh release create` 不是原子操作，资产传一半失败会留下没有资产的 release）；② 公开 `mods/<M>/update.json` ← 预览区那份原样上传；③ 公开 `versions.json` 已有该版本行则不动，否则剔除同版本行后插顶（`date` = 转正当天，行内不带 `commit`）；④ 公开 `suite.json` upsert（转正脚本自己维护该行，**不需要再跑 `publish-index.ps1`**）。
-- **清理预览区，`update.json` 最后删**：预览 `versions.json` → 从预览 `suite.json` 移除该行（文件保留）→ 预览 `update.json`。它是「在预览区」的标记，留到最后，中断后的重跑才能走完整条链；只删确认存在的对象。只在预览区存在过的更早预览版本随清理消失，不进公开台账。
+| 不再读 | 取代 |
+|---|---|
+| `id` / `en` | GUID 取插件元数据，mod 标识取 dll 文件名（`ModOf`，取不到回退 GUID 尾段） |
+| `suite` | mcSpec 3 恒为套件清单 |
+| `enabled` / `softDisable` | 启停键恒为默认 `General:Enabled`（15 份清单 0 处使用） |
+| `order`（分组与条目） | 顺序 = 数组顺序（`Order` 置 null，稳定排序即声明序） |
+| `def` / `opts` / `writeKeys` / `linkedSuffix` | 一律 null；条目 `RequireEntry = true`——cfg 里没有这个键就不显示 |
+| `type` 的普通取值（int / float / bool / sel / str） | 类型从 cfg 反射；只有特殊控件才写 `type` |
+| 顶层 `lists[]` | 清单编辑器宿主改成条目：`type: "actionOverride"` / `"bagOverride"`，解析时转存 `Lists`，不进分组 |
 
-### 11.4 客户端：名单
+`NormBadge` 接受 `reboot`（与 `cold` 同义，套件清单的直接写法）。mcSpec 1 / 2 的第三方清单与已发布 dll
+内嵌的 v2 清单行为不变；mcSpec 3 的清单发给旧版面板会因「mcSpec 不认识」整单忽略、退回通用页，不会出错。
 
-**cfg**（绑定在 `ModCenterPlugin.Load`）：`Preview.Key`（默认空 = 只看正式版）、`Debug.DevChannel`（默认 false，开发状态开关）。**`PreviewChannel`**（新文件，内存驻留、主线程）：`Key`（去首尾空白）/ `Enabled` / `KeyHashOf` / `DevChannel`；状态机 `PreviewState` = `None` / `On` / `Invalid`，`SetState` 返回是否变化，`Activate` / `Clear` 写 cfg。
+### 11.6 开发状态
 
-**`SuiteRoster` 双表**：内存分**正式表**（`ReleaseEntries`，公开 `suite.json` 的唯一来源）与**预览表**（`PreviewEntries`），`Merge` 叠加成生效名单 `Entries`，`Ready` = 正式表非空。合并以正式行为底，预览行按 `mod` 匹配：正式表有同名且预览版本**严格高于**正式版本才原位替换（`RepoDecision.CompareVersions`），相等或更低忽略；正式表没有则追加；**版本不可解析按替换**。行来源记在 `UpdateInfo.Stage`（null = 正式，`"preview"` = 预览区），经 `RepoRow.Stage` → `RepoRowInfo.Stage` 输出。缓存 `suite-cache.json` 顶层增 `preview` 数组存预览行（`mods` 仍只有正式行；预览行为空时不写出，旧客户端只读 `mods` 不受影响）；`LoadCache` 时无秘钥则**忽略缓存里的预览行**；有秘钥且缓存有预览行 → 首轮检查完成前先按「开」显示，检查后校正。**检查更新**（`StartRepoFetch` 后台段）：公开 `suite.json` 拉到且配了秘钥时才多请求 1 次预览根（共 2 次）；失效状态下每轮仍然请求，预览根恢复后自动回到「开」。
-
-| 公开 `suite.json` | 预览根 | 结果 |
-|---|---|---|
-| 拉到 | 未配秘钥 | 与无此功能时完全一致 |
-| 拉到 | 200 | 生效名单 = 正式行 + 预览行；预览状态 = 开 |
-| 拉到 | 404 | 生效名单 = 仅正式行；预览状态 = 失效；此前是「开」则 toast 提示一次 |
-| 拉到 | 超时 / 5xx / 解析失败 | 沿用上一次成功的预览行，预览状态不变，不提示 |
-| 没拉到 | 不请求 | 与现状一致（用缓存名单） |
-
-**激活与关闭**（`HandlePreviewSet` / `HandlePreviewClear`，`ConfigBridge` 只接线；激活触发的那一轮**不受 60 秒冷却**，空串秘钥按关闭处理）与竞态守卫：
-
-- **哈希守卫**：收割时发现秘钥在检查期间被换过（本轮用的哈希 ≠ 当前哈希）→ 本轮预览结果作废、保留旧预览行，置 `_previewRefetch` 等新一轮。
-- **清空竞态**：收割时发现 cfg 里的秘钥已被清空 → 丢弃本轮预览结果。
-- **`_previewRefetch`**：激活时已有检查在跑 → 不并发，等它结束后自动再起一轮。
-- `MC_PREVIEW_RESULT` 只在激活触发的那一轮推送：`on` / `invalid` / `failed`（公开名单或预览根本轮没拿到），先于同轮快照；秘钥被换过的那一轮不推。toast 由 C# 推——激活成功「预览已开启」、激活时秘钥无效「秘钥不对」、检查中发现失效「预览秘钥已失效」、关闭「已关闭预览」。
-
-### 11.5 客户端：开发状态
-
-`Debug.DevChannel = true` 时，`EnumeratePageMods` 在名单行之后追加本机未发布的自制 mod（谓词 `IsDevMod`：GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在生效名单），各产一行：显示名与简介取该 mod 内嵌清单的 `display` / `summary`，缺项回退插件名；快照 `mods[].stage = "dev"`、`self.dev = true`。只在 `EnumeratePageMods` 产出，**不进名单缓存**；`BuildTp` 同时跳过这些插件（不再出现在第三方区）；配置页走现有套件投影（mcSpec 2 清单生效），**改值、启停、卸载沿用第三方路由**（同「名单未就绪时的补偿行」），不新写路由。开发开关不放宽预览：预览内容在任何状态下都需要秘钥。
-
-### 11.6 版本台账（预览 mod 的「选择版本」）
-
-- `MC_VER_GET` 命中预览行（`Stage == "preview"` 且有秘钥）时后台拉两份：公开 `mods/<M>/versions.json` 与 `preview/<哈希>/mods/<M>/versions.json`（`RepoClient.FetchVersionsEx(repoKey, root)` 增可选根路径）。公开台账 404 视为空表（只发过预览、从未正式发布的新 mod 没有公开台账；仅预览行适用），预览台账 404 视为空；其余失败按「版本列表没拿到」降级，不拿半份凑数。会话台账缓存在这些时机 `VersionCatalog.Clear()`：每个真正请求过预览根的检查轮（名单 `Apply` 之后、`PreviewStatus != 0`；没配秘钥的轮次不清，行为同无此功能时）、预览状态变化（`PreviewChannel.SetState` 返回 true）、激活、关闭预览——避免缓存里的台账带着过期阶段。
-- 合并后按版本号**从新到旧稳定排序**（`VersionCatalog.SortNewestFirst`：用 `RepoDecision.CompareVersions` 比较，版本无法解析的行保持原相对顺序排在末尾）；同一版本号只保留公开行（转正瞬间可能并存）；预览行标 `stage = "preview"`。只走公开台账的正式 mod 不排序，台账原样返回。预览台账只存发到过预览区的版本、不复制公开行，公开区新发的正式版不会在预览用户的版本列表里缺席；`MC_UPD_VER` 不变，台账里的版本都从公开 zip 目录下载。
+`Debug.DevChannel = true` 时，`EnumeratePageMods` 在名单行之后追加本机未发布的自制 mod（谓词 `IsDevMod`：
+GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在生效名单），各产一行：显示名与简介取
+该 mod 内嵌清单的 `display` / `summary`，缺项回退插件名；快照 `mods[].stage = "dev"`、`self.dev = true`。
+只在 `EnumeratePageMods` 产出，**不进名单缓存**；`BuildTp` 同时跳过这些插件；配置页走现有套件投影，
+改值、启停、卸载沿用第三方路由。
 
 ### 11.7 面板
 
-- **头部**：「错误日志」右侧、「✕」左侧加低强调按钮「预览」，三态：未开 `预览` / 已开 `预览已开启`（琥珀）/ 失效 `预览已失效`（红）。版本行末尾在 `self.dev` 时追加 ` · 开发`。
-- **侧栏行**：名字与标签包进 `.__mc-nmwrap` 弹性包裹层（`.__mc-nm` 带完整名 `title`）；标签 `.__mc-tag`——`预览`（琥珀 `.__mc-tag-preview`）/ `开发`（中性灰 `.__mc-tag-dev`），正式版无标记；预览版留在原排序位置，不单分组。
-- **「预览」弹窗五态**：未开（说明 + 秘钥输入框，提示「注意大小写」）/ 验证中（输入与按钮禁用，按钮 `验证中…`）/ 已开 / 失效（红字「秘钥不对，核对后再试」+ 输入框）/ 验证失败（琥珀字「验证失败，稍后再试」）。**只认 `MC_PREVIEW_RESULT`** 结束等待，10 秒没收到按 `failed`；快照 `self.preview` 变化只在预览弹窗仍是当前弹窗（`ST.pvMdl`）且非等待中时就地重绘，重绘时清掉上一轮的结果文案（停在「验证失败」的弹窗跟随新状态）；重开弹窗先清 10 秒计时器。
-- **弹窗身份守卫**：`ST.pvMdl` 标记「当前弹窗就是预览弹窗」——`setModal()`（任何弹窗内容替换）置假，预览弹窗渲染函数末尾置真，关窗 / 拆面板随 `resetPreview()` 清。`MC_PREVIEW_RESULT`、快照驱动的重绘、`openPreviewModal()` 都以它为准：预览弹窗已被别的弹窗顶掉时，结果只复位标志与计时器、不碰 DOM（不会关掉或改写别人的弹窗）。
-- **激活 toast 的去留**：C# 推送的 `预览已开启` / `秘钥不对` 只在 `ST.pvMdl` 为真（预览弹窗仍是当前弹窗，结果由弹窗自己显示）时被面板压掉；弹窗已关或已被顶掉时照常弹出——那时 toast 是唯一的反馈。其它 toast 不受影响。
-- **标签**（`stageTagHtml`）：侧栏行贴名字；其余一律贴版本号——详情页标题行版本号（或版本选择钮）右侧（`.__mc-vwrap` 包裹层，仅预览行生成）、更新 / 安装确认窗的目标版本号右侧（版本对比下另加一行 `.__mc-pv-note` 预览提示）、可用更新列表的目标版本号右侧、安装旧版本确认窗的目标版本号右侧、版本列表的预览版本行；下载就绪 toast 的版本号后缀「（预览）」（C# 拼接）。正式版无标记。
+- **头部**：「预览」按钮两态：关 `预览` / 开 `预览已开启`（琥珀）。版本行末尾在 `self.dev` 时追加 ` · 开发`。
+- **侧栏行**：名字与标签包进 `.__mc-nmwrap`；标签 `预览`（琥珀）/ `开发`（中性灰），正式版无标记。
+- **「预览」弹窗两态**：关——说明 + 「开启预览」；开——「预览已开启」+「关闭预览」。点按钮发
+  `MC_PREVIEW_SET {on}`，弹窗不关，等快照到达后按 `self.preview` 就地重绘（`ST.pvMdl` 守卫：弹窗已被顶掉
+  或已关时不碰 DOM）。
+- **toast 去重**：`预览已开启` 只在预览弹窗仍是当前弹窗时被面板压掉（弹窗自己显示）；其它照常弹出。
+- **标签**（`stageTagHtml`）：侧栏行贴名字；详情页标题行版本号右侧、更新 / 安装确认窗目标版本号右侧
+  （另加一行 `.__mc-pv-note` 预览提示）、可用更新列表、安装旧版本确认窗、版本列表的预览版本行；下载就绪
+  toast 的版本号后缀「（预览）」。正式版无标记。
 
-### 11.8 协议增量（只增不改：新字段全部可选、缺省不输出）
+### 11.8 协议增量
 
 | 方向 | 位置 | 字段 | 取值 |
 |---|---|---|---|
-| C# → 面板 | 快照 | `self.preview` / `self.dev` / `mods[].stage` | `"on"` / `"invalid"`（未配秘钥不输出）；`true`（否则不输出）；`"preview"` / `"dev"`（正式版不输出） |
+| C# → 面板 | 快照 | `self.preview` / `self.dev` / `mods[].stage` | `"on"`（关不输出）；`true`（否则不输出）；`"preview"` / `"dev"`（正式版不输出） |
 | | `MC_REPO_DATA` / `MC_UPDATES_READY` | `rows[].stage` | `"preview"`；否则不输出 |
 | | `MC_VER_DATA` | `versions[].stage` | 同上 |
-| | `MC_PREVIEW_RESULT` | `state` | `"on"` / `"invalid"` / `"failed"`；仅激活触发的那一轮推送 |
-| 面板 → C# | outbox | `MC_PREVIEW_SET {key}` / `MC_PREVIEW_CLEAR` | 激活 / 关闭（§3.1） |
+| 面板 → C# | outbox | `MC_PREVIEW_SET {on}` | `true` / `false`（§3.1） |
+
+### 11.9 发布侧与过渡期（脚本在套件仓 `suite\tools\`）
+
+- `sync-cos.ps1 -Stage release|preview`：zip → `mods/<M>/`，版本行并入 suite.json 条目的 `versions[]`
+  （`Upsert-SuiteVersion`，同版本号整行替换，`Merge-Versions` 按版本号降序）。**转正 = 各仓照常 `.\release.ps1`**
+  （同版本行 `stage` 原地变 `release`），`promote.ps1` 已删除。
+- `stage.ps1 -Mod <M>`：发预览——调该仓 `release.ps1 -PackageOnly` 打包后走 `sync-cos.ps1 -Stage preview`；
+  `-Remove` 从条目删掉全部 `stage = preview` 的版本行。不替别的 mod 把关版本号 / CHANGELOG / git。
+- **过渡开关 `suite-common.ps1` 的 `$LegacyCompat`**（现为 `$true`）：正式发版除 `versions[]` 外继续写旧版
+  面板认的旧字段与旧文件（suite.json 条目的平铺字段、`mods/<M>/update.json`、`versions.json`），
+  `publish-index.ps1` 全量重建时把 `versions[]` 带过去；新版面板铺开后改 `$false`，只写 `versions[]`，
+  届时 `publish-index.ps1` 拒绝运行（名单只由发版脚本增量维护）。
 
 # 附录 B — v1（历史）设计归档
 

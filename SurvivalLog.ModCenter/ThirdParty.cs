@@ -34,12 +34,13 @@ namespace SurvivalLog.ModCenter;
 /// </summary>
 internal static class ThirdParty
 {
-    /// <summary>当前认识的最高协议版本（mcSpec 1 字段冻结 + 2 套件扩展；不认识 → 整单忽略）。
+    /// <summary>当前认识的最高协议版本（mcSpec 1 字段冻结 + 2 套件扩展 + 3 套件统一对象；不认识 → 整单忽略）。
     /// 认识的版本集见 <see cref="SpecKnown"/>（Tier 2 McSpec 门同步放行，接口冻结之扩展而非变更）。</summary>
-    private const int McSpecSupported = 2;
+    private const int McSpecSupported = 3;
 
-    /// <summary>是否认识的 mcSpec 版本（1=第三方 Tier 1 冻结集；2=套件扩展集，spec 2026-11-15 §1）。</summary>
-    internal static bool SpecKnown(int v) => v == 1 || v == 2;
+    /// <summary>是否认识的 mcSpec 版本（1=第三方 Tier 1 冻结集；2=套件扩展集，spec 2026-11-15 §1；
+    /// 3=套件统一对象，v2.5.0——已发布 dll 内嵌的 v2 清单继续认）。</summary>
+    internal static bool SpecKnown(int v) => v == 1 || v == 2 || v == 3;
 
     // 清单缓存（会话内不变）：guid → 解析成功的清单；_none = 已查过且无有效清单（防重复扫）
     private static readonly Dictionary<string, McManifest> Cache = new();
@@ -49,13 +50,13 @@ internal static class ThirdParty
     internal sealed class McManifest
     {
         internal string Id, Display, Summary;
-        internal int Spec;   // 实际解析版本（日志口径；1/2）
+        internal int Spec;   // 实际解析版本（日志口径；1/2/3）
         internal bool SoftDisable;
-        internal bool Suite;                    // 顶层 suite:true（任务 4）——名单不可用时套件页补偿分组判据（任务 9）
-        internal string En;                    // mcSpec 2：内部短名（En 路由兼容）
+        internal bool Suite;                    // 顶层 suite:true（任务 4）或 mcSpec 3——名单不可用时套件页补偿分组判据（任务 9）
+        internal string En;                    // 内部短名（En 路由兼容）：mcSpec 2 取 en 字段；mcSpec 3 取 dll 文件名
         internal McUsage Usage;                // mcSpec 2：使用说明（panel USAGE 表退役的数据源）
         internal McEnabled Enabled;            // mcSpec 2：启停键声明（缺省 General/Enabled；"none"=无总开关）
-        internal List<McList> Lists = new();   // mcSpec 2：清单编辑器宿主（actionOverride/bagOverride）
+        internal List<McList> Lists = new();   // 清单编辑器宿主（actionOverride/bagOverride）：mcSpec 2 取顶层 lists；mcSpec 3 取条目 type
         internal List<McGroup> Groups = new();
         internal Dictionary<string, string> Badges = new(); // 展示键 k → 归一徽标（Apply 渲染时填充，MC_SET_OK 回执查表）
     }
@@ -439,7 +440,7 @@ internal static class ThirdParty
         if (None.Contains(guid)) return null;
 
         var res = FindResource(info);
-        var man = res != null ? Parse(res.Stream, guid) : null;
+        var man = res != null ? Parse(res.Stream, guid, info.Location) : null;
         if (man == null) None.Add(guid);
         else
         {
@@ -489,8 +490,10 @@ internal static class ThirdParty
 
     /// <summary>解析与校验（JsonDocument，套件入向解析同款纪律）。任何不合格 → null（降级 Tier 0）。
     /// mcSpec 1 字段集与合并语义冻结（指南 §七）；mcSpec 2 = 1 的严格超集，扩展字段仅套件生效
-    /// （spec 2026-11-15 §1/§3）——v1 清单行为逐字节不变，v2 逐字段额外解析。</summary>
-    private static McManifest Parse(Stream stream, string guid)
+    /// （spec 2026-11-15 §1/§3）——v1 清单行为逐字节不变，v2 逐字段额外解析。mcSpec 3（v2.5.0 套件
+    /// 统一对象）复用同一套结构：标识取 dll 文件名、恒为套件清单、不读 id/en/suite/enabled/softDisable/
+    /// order/def/opts/writeKeys/linkedSuffix，清单编辑器宿主改由条目 type 表达。</summary>
+    private static McManifest Parse(Stream stream, string guid, string dllName = null)
     {
         try
         {
@@ -506,24 +509,28 @@ internal static class ThirdParty
                 return null;
             }
             var v2 = spec >= 2;
+            var v3 = spec == 3;
             var man = new McManifest
             {
                 Spec = spec,
-                Id = GetS(root, "id"),
+                Id = v3 ? guid : GetS(root, "id"),
                 Display = GetS(root, "display"),
                 Summary = GetS(root, "summary"),
-                SoftDisable = root.TryGetProperty("softDisable", out var sd) && sd.ValueKind == JsonValueKind.True,
-                Suite = root.TryGetProperty("suite", out var s) && s.ValueKind == JsonValueKind.True,
+                SoftDisable = !v3 && root.TryGetProperty("softDisable", out var sd) && sd.ValueKind == JsonValueKind.True,
+                Suite = v3 || root.TryGetProperty("suite", out var s) && s.ValueKind == JsonValueKind.True,
             };
             if (v2)
             {
-                man.En = GetS(root, "en");
+                man.En = v3 ? ModOf(dllName, guid) : GetS(root, "en");
                 man.Usage = ParseUsage(root, guid);
-                man.Enabled = ParseEnabled(root, guid);
-                ParseLists(root, guid, man.Lists);
-                if (!SuiteRoster.TryGetByGuid(guid, out _) && HasExtFields(root))
-                    // 套件判定=SuiteRoster 名单命中（v2.4.0 单源；名单未就绪视为非套件——不误报搁置日志）
-                    Log($"清单(tp) {guid}: mcSpec 2 扩展字段仅套件清单生效，本清单按 Tier 1 字段集对待（解析保留、消费搁置）");
+                man.Enabled = v3 ? null : ParseEnabled(root, guid);
+                if (!v3)
+                {
+                    ParseLists(root, guid, man.Lists);
+                    if (!SuiteRoster.TryGetByGuid(guid, out _) && HasExtFields(root))
+                        // 套件判定=SuiteRoster 名单命中（v2.4.0 单源；名单未就绪视为非套件——不误报搁置日志）
+                        Log($"清单(tp) {guid}: mcSpec 2 扩展字段仅套件清单生效，本清单按 Tier 1 字段集对待（解析保留、消费搁置）");
+                }
             }
             if (!root.TryGetProperty("groups", out var gsEl) || gsEl.ValueKind != JsonValueKind.Array)
             {
@@ -535,7 +542,7 @@ internal static class ThirdParty
                 if (ge.ValueKind != JsonValueKind.Object) continue;
                 var title = GetS(ge, "title");
                 if (string.IsNullOrEmpty(title)) { Log($"清单(tp) {guid} 组缺 title，跳过该组"); continue; }
-                var g = new McGroup { Title = title, Order = GetN(ge, "order") };
+                var g = new McGroup { Title = title, Order = v3 ? (double?)null : GetN(ge, "order") };
                 if (ge.TryGetProperty("items", out var itsEl) && itsEl.ValueKind == JsonValueKind.Array)
                     foreach (var ie in itsEl.EnumerateArray())
                     {
@@ -546,9 +553,20 @@ internal static class ThirdParty
                         {
                             Key = key, Label = GetS(ie, "label"), Note = GetS(ie, "note"), Badge = GetS(ie, "badge"),
                             Min = GetN(ie, "min"), Max = GetN(ie, "max"), Step = GetN(ie, "step"),
-                            Order = GetN(ie, "order"),
+                            Order = v3 ? (double?)null : GetN(ie, "order"),
                         };
                         if (v2) ParseItemExt(ie, it);
+                        if (v3)
+                        {
+                            // mcSpec 3 精简：顺序=数组顺序，entry 缺失即隐藏（无 def 兜底），无 opts/writeKeys/linkedSuffix
+                            it.Def = null; it.Opts = null; it.WriteKeys = null; it.LinkedSuffix = null;
+                            if (it.Type == "actionOverride" || it.Type == "bagOverride")
+                            {
+                                // 清单编辑器宿主以条目表达：type 即原顶层 lists 的 kind；不进 groups
+                                man.Lists.Add(new McList { Kind = it.Type, Key = key, Label = it.Label, Badge = it.Badge, Note = it.Note });
+                                continue;
+                            }
+                        }
                         g.Items.Add(it);
                     }
                 man.Groups.Add(g);
@@ -720,7 +738,7 @@ internal static class ThirdParty
     }
 
     /// <summary>徽标归一：指南 now/reload/cold（§六）→ 面板契约 now/reload/reboot（cold=重启后）；
-    /// 缺省/未知 → cfg（诚实缺省，指南 §六）。</summary>
+    /// reboot 为套件清单的直接写法（同义）；缺省/未知 → cfg（诚实缺省，指南 §六）。</summary>
     private static string NormBadge(string b)
     {
         if (string.IsNullOrEmpty(b)) return "cfg";
@@ -729,9 +747,20 @@ internal static class ThirdParty
             "now" => "now",
             "reload" => "reload",
             "cold" => "reboot",
+            "reboot" => "reboot",
             "cfg" => "cfg",
             _ => "cfg",
         };
+    }
+
+    /// <summary>mcSpec 3 的 mod 标识取自 dll 文件名（SurvivalLog.&lt;Mod&gt;.dll → Mod）；取不到回退 GUID 尾段。</summary>
+    private static string ModOf(string dllName, string guid)
+    {
+        var name = Meta.DllBaseName(dllName);
+        if (name.StartsWith("SurvivalLog.", StringComparison.OrdinalIgnoreCase)) name = name.Substring("SurvivalLog.".Length);
+        if (name.Length > 0) return name;
+        var ix = guid.LastIndexOf('.');
+        return ix >= 0 ? guid.Substring(ix + 1) : guid;
     }
 
     /// <summary>拆 "Section:Key"（首个冒号；无冒号=空节全串为键——容忍裸键写法）。</summary>
