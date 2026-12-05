@@ -353,6 +353,10 @@
     + '#__mc_overlay .__mc-modal-bg{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(5,6,10,.66);display:none;align-items:center;justify-content:center;z-index:9;}'
     + '#__mc_overlay .__mc-modal-bg.__mc-show{display:flex;}'
     + '#__mc_overlay .__mc-modal{width:520px;max-width:92%;max-height:86%;overflow-y:auto;background:#1d212c;border:1px solid #2a2f3d;border-radius:12px;padding:18px 20px;box-shadow:0 22px 80px rgba(0,0,0,.8);}'
+    + '#__mc_overlay .__mc-modal::-webkit-scrollbar{width:8px;}'
+    + '#__mc_overlay .__mc-modal::-webkit-scrollbar-thumb{background:#3a4050;border-radius:4px;}'
+    + '#__mc_overlay .__mc-modal::-webkit-scrollbar-thumb:hover{background:#4b5265;}'
+    + '#__mc_overlay .__mc-modal.__mc-modal-wide{width:680px;}'
     + '#__mc_overlay .__mc-modal h3{font-size:15.5px;margin-bottom:4px;display:flex;align-items:center;gap:8px;}'
     + '#__mc_overlay .__mc-m-sub{font-size:11.5px;color:#6b7180;margin-bottom:12px;}'
     + '#__mc_overlay .__mc-m-sec{margin-top:12px;}'
@@ -1592,7 +1596,7 @@
     var u = usageOf(guid, findMod(guid));
     if (!u) return;
     var name = (findMod(guid) || {}).name || guid;
-    openModal(usageModalHtml(name, u));
+    openModal(usageModalHtml(name, u), '__mc-modal-wide');
   }
 
 
@@ -2565,9 +2569,10 @@
     return true;
   }
 
-  function openModal(html) {
+  function openModal(html, cls) {
     if (!setModal(html)) return;
     S.mdlRepoKey = null; // 通用弹窗清归属（openRepoModal 随后置回；防陈旧 MC_DL 改写其他弹窗）
+    S.mdl.className = cls ? '__mc-modal ' + cls : '__mc-modal';
     S.mbg.className = '__mc-modal-bg __mc-show';
   }
 
