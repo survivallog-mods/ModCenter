@@ -208,6 +208,9 @@ internal static class ConfigBridge
                     // （任务 13 真值源；entry 缺失=旧版 dll，按 Bind 默认 true 兜底）
                     Enabled = cfg != null && ReadModEnabled(mm, cfg, out _)
                 };
+                // v2.5.0：详情页版本号旁的只读状态标识——已装版本在名单里是正式版还是预览版（名单里查不到不带）
+                if (mi.Ver != null && SuiteRoster.TryGetStage(mm.Guid, mi.Ver, out var verStage))
+                    mi.VerStage = verStage ?? RepoClient.StageRelease;
                 foreach (var mg in mm.Groups)
                 {
                     var gi = new GroupInfo { Title = mg.Title };
@@ -1375,8 +1378,8 @@ internal static class ConfigBridge
         VersionCatalog.Clear();
         SuiteRoster.SetPreview(on);
         RebuildRepoRows();
-        McToast(on ? "预览已开启" : "已关闭预览", "info",
-            on ? "列表里带「预览」标记的是预览版" : "只显示正式版");
+        McToast(on ? "已切换到预览版" : "已切回正式版", "info",
+            on ? "列表里带「预览」标记的是预览版" : "列表只显示正式版");
         PushRender(BuildSnapshot().ToJson());
         PushRepoData();
     }

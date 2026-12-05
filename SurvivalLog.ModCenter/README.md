@@ -50,7 +50,7 @@
 | Debug.NetSelfTest | false | 网络自诊断探针（对 GitHub 更新源跑一轮 取版本→下载→校验→清理 并把证据写到 BepInEx 目录的 ModCenter_netspeed.txt）。玩家长开无意义，验完请改回 false |
 | Debug.RepoSelfTest | false | 仓库决策层自诊断探针（游戏版本通道 dump + 全部 12 仓拉版本并做五态决策自检，证据写 BepInEx 目录的 ModCenter_gamever.txt / ModCenter_reposelftest.txt）。一轮消耗 12 次 GitHub 匿名 API 请求，玩家长开无意义，验完请改回 false |
 | Debug.PatchScan | false | 补丁碰撞诊断探针（把运行时已挂补丁方法与归属 dump 到 BepInEx 目录的 ModCenter_patchscan.txt）。玩家长开无意义，验完请改回 false |
-| Preview.Enabled | false | 预览版开关。打开后列表里会出现带「预览」标记的 mod，可抢先更新；预览版可能不稳定。一般直接在面板右上角「预览」里开，不用手改 |
+| Preview.Enabled | false | 预览版开关。打开后列表里会出现带「预览」标记的 mod，可抢先更新；预览版可能不稳定。一般直接点面板版本号旁的 release / preview 标识切换，不用手改 |
 | Debug.DevChannel | false | 开发状态（仅作者本机用）：把本机未发布的自制 mod 显示进套件列表。玩家长开无意义 |
 
 面板还会在自己的 cfg 里记录被禁用的第三方 dll 名单（`[DisabledTp]` 节，由面板自动维护，无需手改）。

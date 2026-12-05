@@ -72,6 +72,7 @@ public sealed class ModInfo
     public string Name;  // 面板显示名（中文）
     public string En;    // 内部名（原型 id 的对应物，兼容短名路由）
     public string Ver;   // 插件版本（v2.0.6：详情页标题行显示；未安装/读不到 null 不输出）
+    public string VerStage; // 已装版本在名单里的阶段（v2.5.0）："preview" / "release"；名单里查不到 null 不输出（详情页只读状态标识）
     public string Stage;
     public string Desc;  // 一句话功能简介
     public bool Enabled; // 启停状态（套件=各 mod General.Enabled；第三方=[DisabledTp] marker 取反，任务 16）
@@ -93,6 +94,7 @@ public sealed class ModInfo
           .Append(",\"name\":").Append(JsonW.Str(Name))
           .Append(",\"en\":").Append(JsonW.Str(En));
         if (!string.IsNullOrEmpty(Ver)) sb.Append(",\"ver\":").Append(JsonW.Str(Ver)); // v2.0.6：详情页标题行版本（空不输出）
+        if (!string.IsNullOrEmpty(VerStage)) sb.Append(",\"verStage\":").Append(JsonW.Str(VerStage)); // v2.5.0：已装版本的状态标识（空不输出）
         if (!string.IsNullOrEmpty(Stage)) sb.Append(",\"stage\":").Append(JsonW.Str(Stage));
         sb.Append(",\"desc\":").Append(JsonW.Str(Desc))
           .Append(",\"enabled\":").Append(Enabled ? "true" : "false");

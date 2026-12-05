@@ -56,6 +56,24 @@ internal static class SuiteRoster
         return false;
     }
 
+    /// <summary>某 mod 的某个版本在名单里的阶段（详情页只读状态标识用）：out stage = "preview" / null（正式）。
+    /// 查的是原样行的全部版本——开关关着时预览版本不可见，但已装的预览版仍要如实标出。旧格式名单只有
+    /// 正式版，一律按正式返回；名单里没有该版本（或没有该 mod）= false。</summary>
+    public static bool TryGetStage(string guid, string version, out string stage)
+    {
+        stage = null;
+        if (_raw == null || string.IsNullOrEmpty(guid) || string.IsNullOrEmpty(version)) return false;
+        foreach (var r in _raw)
+        {
+            if (!string.Equals(GuidOf(r), guid, StringComparison.OrdinalIgnoreCase)) continue;
+            if (r.Versions == null) return true; // 旧格式名单：只有正式版
+            foreach (var v in r.Versions)
+                if (string.Equals(v.Version, version, StringComparison.OrdinalIgnoreCase)) { stage = v.Stage; return true; }
+            return false;
+        }
+        return false;
+    }
+
     /// <summary>条目 GUID：显式 <c>guid</c> 字段优先，缺省回退命名约定 com.local.survivallog.&lt;小写仓键&gt;。</summary>
     public static string GuidOf(RepoClient.UpdateInfo e) =>
         string.IsNullOrEmpty(e.Guid) ? "com.local.survivallog." + e.Mod.ToLowerInvariant() : e.Guid;

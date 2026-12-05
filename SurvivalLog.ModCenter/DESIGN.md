@@ -1117,10 +1117,10 @@ mod 标识取 dll 文件名（`SurvivalLog.<Mod>.dll`），清单与 dll 同一�
 ### 11.3 预览开关
 
 **cfg**：`Preview.Enabled`（bool，默认 false）、`Debug.DevChannel`。`PreviewChannel` 只是 cfg 的读写口
-（`Enabled` / `Set` / `DevChannel`），没有状态机。面板右上角「预览」→ 弹窗里「开启预览 / 关闭预览」→
-outbox `MC_PREVIEW_SET {on}` → `HandlePreviewSet`：写 cfg → `VersionCatalog.Clear()` → `SuiteRoster.SetPreview` →
-`RebuildRepoRows` → toast（「预览已开启」/「已关闭预览」）→ 同拍推快照与仓库数据。值没变直接返回；
-不涉及网络，没有竞态守卫。快照 `self.preview = "on"` 表示开（关不输出）。
+（`Enabled` / `Set` / `DevChannel`），没有状态机。头部版本号右侧的状态标识 `release` / `preview` → 点击弹确认窗
+（「切换到预览」/「切回正式版」）→ 确认即发 outbox `MC_PREVIEW_SET {on}` 并关窗 → `HandlePreviewSet`：写 cfg →
+`VersionCatalog.Clear()` → `SuiteRoster.SetPreview` → `RebuildRepoRows` → toast（「已切换到预览版」/「已切回正式版」）→
+同拍推快照与仓库数据。值没变直接返回；不涉及网络，没有竞态守卫。快照 `self.preview = "on"` 表示 `preview`（`release` 不输出）。
 
 **代价（作者接受）**：没有秘钥校验，谁知道开关谁就能开；开关关着时预览版本对玩家不存在。
 
@@ -1157,13 +1157,19 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
 
 ### 11.7 面板
 
-- **头部**：「预览」按钮两态：关 `预览` / 开 `预览已开启`（琥珀）。版本行末尾在 `self.dev` 时追加 ` · 开发`。
+- **头部**：版本号右侧的状态标识（span.`__mc-stage`，`role=button` + `tabindex` + `data-interactive` 进 clickThrough 白名单）：
+  纯文字「· release / · preview」，与版本号同元素类型、同字号同行高（文字框完全重合才对得齐——不用 button，按钮有
+  自己的内部排版会偏低），无边框无底色，`preview` 变琥珀字（`.__mc-stage-preview`）；默认带淡点状下划线示意可点，
+  hover 提亮。版本行末尾在 `self.dev` 时追加 ` · 开发`。
+- **详情页**：版本号右侧同款**只读**标识（span，`.__mc-stage-ro`，不可点、无下划线；与版本号按文字基线对齐——
+  `.__mc-vwrap` 用 `align-items: baseline`，版本号是等宽带框按钮也不偏）——标的是**已装的这个版本**在名单里的阶段
+  （快照 `mods[].verStage`，`SuiteRoster.TryGetStage` 查原样行的全部版本：开关关着时已装的预览版照样如实标出；
+  旧格式名单一律按正式；名单里查不到、未安装、非名单 mod 不带）。原「预览行才出的预览标签」由它取代，
+  「有预览更新」的提示仍在侧栏标签与更新确认窗。
 - **侧栏行**：名字与标签包进 `.__mc-nmwrap`；标签 `预览`（琥珀）/ `开发`（中性灰），正式版无标记。
-- **「预览」弹窗两态**：关——说明 + 「开启预览」；开——「预览已开启」+「关闭预览」。点按钮发
-  `MC_PREVIEW_SET {on}`，弹窗不关，等快照到达后按 `self.preview` 就地重绘（`ST.pvMdl` 守卫：弹窗已被顶掉
-  或已关时不碰 DOM）。
-- **toast 去重**：`预览已开启` 只在预览弹窗仍是当前弹窗时被面板压掉（弹窗自己显示）；其它照常弹出。
-- **标签**（`stageTagHtml`）：侧栏行贴名字；详情页标题行版本号右侧、更新 / 安装确认窗目标版本号右侧
+- **切换确认窗**（`openStageModal`）：`release` 时——「切换到预览版」说明 + 「切换到预览」；`preview` 时——「切回正式版」 +
+  「切回正式版」。确认即发 `MC_PREVIEW_SET {on}` 并关窗，列表随新快照刷新。
+- **标签**（`stageTagHtml`）：侧栏行贴名字；更新 / 安装确认窗目标版本号右侧
   （另加一行 `.__mc-pv-note` 预览提示）、可用更新列表、安装旧版本确认窗、版本列表的预览版本行；下载就绪
   toast 的版本号后缀「（预览）」。正式版无标记。
 
@@ -1172,6 +1178,7 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
 | 方向 | 位置 | 字段 | 取值 |
 |---|---|---|---|
 | C# → 面板 | 快照 | `self.preview` / `self.dev` / `mods[].stage` | `"on"`（关不输出）；`true`（否则不输出）；`"preview"` / `"dev"`（正式版不输出） |
+| | | `mods[].verStage` | 已装版本的状态：`"preview"` / `"release"`（名单里查不到、未安装不输出） |
 | | `MC_REPO_DATA` / `MC_UPDATES_READY` | `rows[].stage` | `"preview"`；否则不输出 |
 | | `MC_VER_DATA` | `versions[].stage` | 同上 |
 | 面板 → C# | outbox | `MC_PREVIEW_SET {on}` | `true` / `false`（§3.1） |
