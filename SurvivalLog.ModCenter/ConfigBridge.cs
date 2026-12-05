@@ -1373,13 +1373,17 @@ internal static class ConfigBridge
     /// （不重新拉取）→ 同拍推新快照与仓库数据；版本台账缓存清空（可见版本集变了）。</summary>
     private static void HandlePreviewSet(bool on)
     {
-        if (PreviewChannel.Enabled == on) return;
+        if (PreviewChannel.Enabled == on)
+        {
+            PushRender(BuildSnapshot().ToJson()); // 已是目标状态：仍回一帧快照，面板的「切换中」等待以此结束
+            return;
+        }
         PreviewChannel.Set(on);
         VersionCatalog.Clear();
         SuiteRoster.SetPreview(on);
         RebuildRepoRows();
         McToast(on ? "已切换到预览版" : "已切回正式版", "info",
-            on ? "列表里带「预览」标记的是预览版" : "列表只显示正式版");
+            on ? "列表里带 preview 标记的是预览版" : "列表只显示正式版");
         PushRender(BuildSnapshot().ToJson());
         PushRepoData();
     }
@@ -1714,7 +1718,7 @@ internal static class ConfigBridge
                 if (ui.Ok)
                 {
                     var name = ui.Row.Name;
-                    var to = ui.Row.Stage == "preview" ? ui.Info.Version + "（预览）" : ui.Info.Version;
+                    var to = ui.Row.Stage == "preview" ? ui.Info.Version + "（preview）" : ui.Info.Version;
                     try
                     {
                         // 终审必修 1：写 op 前复查 delete 意图（下载期间用户卸载同一 mod 的

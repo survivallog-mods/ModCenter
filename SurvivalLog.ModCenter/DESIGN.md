@@ -252,7 +252,8 @@ v2 在此之上补齐**生命周期闭环**（作者 2026-10-28 拍板，spec §
 
 通道（两段，v1 契约原样保留）：
 
-- **JS→C#**：面板把消息 push 进 `window.__mcOutbox`，C# 侧每 2s `Eval` 调
+- **JS→C#**：面板把消息 push 进 `window.__mcOutbox`，C# 侧每 0.2s（v2.5.0 起；原 2s 慢拍，
+  面板任何操作都要先等 0～2s）`Eval` 调
   `__mcDrain` 回读（JSON 字符串）入队；`ConfigBridge.Pump` 在 Ticker 主线程逐条分发。
   批内每条独立 try/catch——单条异常只弃该条，不弃同批后续。
 - **C#→JS**：`WebBridge.Exec`（Root 上下文）直推。全量快照走 `window.__mcRender(snapshot)`；
@@ -1113,6 +1114,10 @@ mod 标识取 dll 文件名（`SurvivalLog.<Mod>.dll`），清单与 dll 同一�
   `LoadCache`（启动）/ `SetPreview`（开关切换，不重新拉取）三个入口都走它。缓存 `suite-cache.json` 与 suite.json
   同形（`{"mods":[...]}`，手写序列化 `AppendRows`），旧缓存（平铺行）照样读；坏缓存移存 `.bad`。
 - **检查更新**：只拉 1 次桶根 `suite.json`（预览目录、秘钥哈希、`FetchPreview` 全部删除）。
+- **过渡期数据自愈**（`RepoClient.AddFlatRelease`，`ParseMods` 内调用）：条目同时带旧平铺字段和 `versions[]` 时，平铺字段
+  就是「当前正式版」；`versions[]` 里没有这个版本（旧发预览脚本只往里加了一行预览，正式版从没入表；撤出预览后甚至为空
+  数组）→ 用平铺字段补一行正式版，按版本号插到该在的位置。不补的话 release 状态下找不到任何正式版本，整个 mod 会被
+  当成「只有预览版」藏起来——已装的 dll 不在生效名单里，还会掉进第三方区（2026-12-05 实测：解锁中心）。
 
 ### 11.3 预览开关
 
@@ -1120,7 +1125,10 @@ mod 标识取 dll 文件名（`SurvivalLog.<Mod>.dll`），清单与 dll 同一�
 （`Enabled` / `Set` / `DevChannel`），没有状态机。头部版本号右侧的状态标识 `release` / `preview` → 点击弹确认窗
 （「切换到预览」/「切回正式版」）→ 确认即发 outbox `MC_PREVIEW_SET {on}` 并关窗 → `HandlePreviewSet`：写 cfg →
 `VersionCatalog.Clear()` → `SuiteRoster.SetPreview` → `RebuildRepoRows` → toast（「已切换到预览版」/「已切回正式版」）→
-同拍推快照与仓库数据。值没变直接返回；不涉及网络，没有竞态守卫。快照 `self.preview = "on"` 表示 `preview`（`release` 不输出）。
+同拍推快照与仓库数据。值没变也回一帧快照（面板的「切换中」等待以此结束）；不涉及网络，没有竞态守卫。
+快照 `self.preview = "on"` 表示 `preview`（`release` 不输出）。**切换中的反馈**（面板 `requestStage`）：确认后立即按目标
+状态显示并变淡（`.__mc-stage-busy`，不可点、不响应重复点击），C# 回的快照状态与目标一致即恢复；5 秒没等到按失败还原并
+toast。往返时延 = outbox 轮询间隔（0.2s，见 §3）+ 快照构建，实际约 0.2～0.5 秒。
 
 **代价（作者接受）**：没有秘钥校验，谁知道开关谁就能开；开关关着时预览版本对玩家不存在。
 
@@ -1166,12 +1174,13 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
   （快照 `mods[].verStage`，`SuiteRoster.TryGetStage` 查原样行的全部版本：开关关着时已装的预览版照样如实标出；
   旧格式名单一律按正式；名单里查不到、未安装、非名单 mod 不带）。原「预览行才出的预览标签」由它取代，
   「有预览更新」的提示仍在侧栏标签与更新确认窗。
-- **侧栏行**：名字与标签包进 `.__mc-nmwrap`；标签 `预览`（琥珀）/ `开发`（中性灰），正式版无标记。
+- **侧栏行**：名字与标签包进 `.__mc-nmwrap`；标签 `preview`（琥珀，与头部状态标识同名）/ `开发`（中性灰），正式版无标记。
 - **切换确认窗**（`openStageModal`）：`release` 时——「切换到预览版」说明 + 「切换到预览」；`preview` 时——「切回正式版」 +
   「切回正式版」。确认即发 `MC_PREVIEW_SET {on}` 并关窗，列表随新快照刷新。
-- **标签**（`stageTagHtml`）：侧栏行贴名字；更新 / 安装确认窗目标版本号右侧
-  （另加一行 `.__mc-pv-note` 预览提示）、可用更新列表、安装旧版本确认窗、版本列表的预览版本行；下载就绪
-  toast 的版本号后缀「（预览）」。正式版无标记。
+- **标签**（`stageTagHtml`）：`preview` 为纯琥珀字、无底框，出现位置：侧栏行贴名字；更新 / 安装确认窗的目标版本号右侧
+  （另加一行 `.__mc-pv-note` 预览提示）；可用更新列表的目标版本号右侧；安装旧版本确认窗的目标版本号右侧；版本列表的
+  预览版本行。凡是贴着版本号出现的地方都与版本号**按文字基线对齐**（容器 `align-items: baseline`——按盒子居中时
+  11px 的标签会比 14px 版本号低一截）。下载就绪 toast 的版本号后缀「（preview）」。正式版无标记。
 
 ### 11.8 协议增量
 
@@ -1193,7 +1202,9 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
 - **过渡开关 `suite-common.ps1` 的 `$LegacyCompat`**（现为 `$true`）：正式发版除 `versions[]` 外继续写旧版
   面板认的旧字段与旧文件（suite.json 条目的平铺字段、`mods/<M>/update.json`、`versions.json`），
   `publish-index.ps1` 全量重建时把 `versions[]` 带过去；新版面板铺开后改 `$false`，只写 `versions[]`，
-  届时 `publish-index.ps1` 拒绝运行（名单只由发版脚本增量维护）。
+  届时 `publish-index.ps1` 拒绝运行（名单只由发版脚本增量维护）。过渡期的不变量：**条目的平铺字段 = 当前正式版**——
+  `Upsert-SuiteVersion`（发预览）发现平铺正式版不在 `versions[]` 里时先补一行正式版再并入预览行；撤出预览
+  （`Remove-SuitePreviewVersions`）把 `versions[]` 删空而条目还有平铺字段时，连 `versions` 属性一起去掉，回到纯旧格式行。
 
 # 附录 B — v1（历史）设计归档
 
@@ -1337,7 +1348,7 @@ entry.Value = 3f;
   （主菜单前/重建中）静默跳过本轮；就绪则只 `Exec` 一个极小守卫表达式
   （`__mcObserver && __McInstalled && (!__mcSelfCheck || __mcSelfCheck())`）——失守
   （WebView/Root 重建、或运行中入口被页面异常抹除）才重发完整引导（panel.js + EntryJs，
-  双守卫幂等）→ `Eval(drain)` 回读面板 outbox（节奏不变，非入口延迟来源）。
+  双守卫幂等）；面板 outbox 回读（`Eval(drain)`）v2.5.0 起拆到 Ticker 的 0.2s 快拍，不再跟这一拍。
 - 入口即时性（问题1 修复）由 Root 侧常驻设施承担（EntryJs 一次性安装，`__mcObserver`
   防重装）：① MutationObserver 观察 **document.body 子树**（childList+subtree，含
   `#iframe-container` 增删；观察 body 而非容器节点——Root.html 的 Vue mount 会克隆替换

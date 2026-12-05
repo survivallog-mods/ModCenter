@@ -30,7 +30,7 @@ internal static class MenuEntryInjector
     private static string _panelJs;
     private static bool _readyLogged;
 
-    /// <summary>Ticker 心跳入口（2s 慢拍，已降级为自愈守卫）：极小表达式校验 Root 侧常驻设施（observer/面板/双锚点入口）在线，失守才重发完整引导（幂等）→ 面板 outbox 轮询（任务 6 起由 ConfigBridge 消费，节奏不变）。入口即时性由 Root 侧 Observer+load 钩承担（EntryJs），与本拍无关。</summary>
+    /// <summary>Ticker 心跳入口（2s 慢拍，已降级为自愈守卫）：极小表达式校验 Root 侧常驻设施（observer/面板/双锚点入口）在线，失守才重发完整引导（幂等）。入口即时性由 Root 侧 Observer+load 钩承担（EntryJs），与本拍无关。面板 outbox 轮询不在这里：v2.5.0 起由 Ticker 0.2s 快拍单独调 <see cref="DrainOutbox"/>。</summary>
     internal static void Tick(Vuplex.WebView.IWebView web)
     {
         try
@@ -48,7 +48,6 @@ internal static class MenuEntryInjector
             WebBridge.Exec(web, string.IsNullOrEmpty(_panelJs)
                 ? "if(!(" + guard + ")){" + EntryJs + "}"
                 : "if(!(" + guard + ")){" + _panelJs + "\n" + EntryJs + "}");
-            DrainOutbox(web);
         }
         catch (Exception e)
         {

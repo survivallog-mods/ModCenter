@@ -200,9 +200,10 @@ public sealed class ModCenterPlugin : BasePlugin
 }
 
 /// <summary>
-/// 宿主心跳：每帧跑配置桥泵（任务 6：outbox 消息分发 + Save 防抖计时，主线程），每 2s（unscaled，
-/// 主菜单/暂停均照走）跑注入巡检（任务 5：WebBridge.GetWebView → MenuEntryInjector.Tick：
-/// 入口+面板幂等安装 + 面板 outbox 轮询）。另挂任务 4 反射桥探针泵（ProbePump，Debug.Probe 门控）。
+/// 宿主心跳：每帧跑配置桥泵（任务 6：outbox 消息分发 + Save 防抖计时，主线程），每 0.2s（unscaled）
+/// 轮询面板 outbox（v2.5.0：MenuEntryInjector.DrainOutbox——面板消息不再等慢拍），每 2s 跑注入
+/// 守卫自愈（任务 5：WebBridge.GetWebView → MenuEntryInjector.Tick）。另挂任务 4 反射桥探针泵
+/// （ProbePump，Debug.Probe 门控）。
 /// </summary>
 internal sealed class ModCenterTicker : MonoBehaviour
 {
@@ -210,6 +211,7 @@ internal sealed class ModCenterTicker : MonoBehaviour
     public ModCenterTicker() { }
 
     private float _acc;
+    private float _pollAcc; // v2.5.0：面板 outbox 快拍累加器（0.2s 一拍，只轮询面板消息）
     private float _kbAcc; // 任务 8：键盘门巡检节拍（0.3s，unscaled——暂停菜单打开也要照走）
     private bool _residueSoftDone; // 任务 16：残留软停重放只跑一次（首帧=Chainloader 全插件就绪后）
 
@@ -270,11 +272,29 @@ internal sealed class ModCenterTicker : MonoBehaviour
             catch (Exception e) { ModCenterPlugin.Log("warn 键盘门巡检异常: " + e.Message); }
         }
 
+        // v2.5.0：面板 outbox 快拍轮询（0.2s）——面板发出的消息（改值、启停、切换 release/preview）不再等
+        // 2s 慢拍才被取走；WebView 未就绪（主菜单前/重建中）静默跳过。慢拍只剩注入守卫自愈。
+        _pollAcc += Time.unscaledDeltaTime;
+        if (_pollAcc >= 0.2f)
+        {
+            _pollAcc = 0f;
+            try
+            {
+                var web = WebBridge.GetWebView();
+                if (web != null)
+                    MenuEntryInjector.DrainOutbox(web);
+            }
+            catch (Exception e)
+            {
+                ModCenterPlugin.Log("warn 面板消息轮询异常: " + e.Message);
+            }
+        }
+
         _acc += Time.unscaledDeltaTime;
         if (_acc < 2f) return;
         _acc = 0f;
 
-        // 任务 5：注入巡检（入口+面板幂等自愈）+ outbox 轮询；WebView 未就绪（主菜单前/重建中）静默跳过本轮
+        // 任务 5：注入巡检（入口+面板幂等自愈守卫）；WebView 未就绪（主菜单前/重建中）静默跳过本轮
         try
         {
             var web = WebBridge.GetWebView();

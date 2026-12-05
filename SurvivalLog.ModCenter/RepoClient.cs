@@ -177,8 +177,9 @@ public static class RepoClient
     }
 
     /// <summary>名单行解析（v2.5.0 统一对象，网络与缓存共用）：一个 mod 一条，缺 mod 丢行。
-    /// 新格式行：<c>versions</c> 数组在场 → 版本逐行走 <see cref="ParseVersionRows"/>（stage 必填），
-    /// 有效版本为零 = 坏行丢弃；display/summary（及过渡期的 guid/dll）照取。
+    /// 新格式行：<c>versions</c> 数组在场 → 版本逐行走 <see cref="ParseVersionRows"/>（stage 必填），随后
+    /// <see cref="AddFlatRelease"/> 用平铺字段补齐缺失的正式版，有效版本为零 = 坏行丢弃；
+    /// display/summary（及过渡期的 guid/dll）照取。
     /// 旧格式行（无 versions，发布侧过渡期仍在写）：平铺五字段 + assetUrl 齐全才收，Versions=null。</summary>
     internal static List<UpdateInfo> ParseMods(JsonElement mods)
     {
@@ -199,6 +200,7 @@ public static class RepoClient
             if (m.TryGetProperty("versions", out var vs) && vs.ValueKind == JsonValueKind.Array)
             {
                 info.Versions = ParseVersionRows(vs, info.Mod, true);
+                AddFlatRelease(info);
                 if (info.Versions.Count == 0) continue;
             }
             else if (string.IsNullOrEmpty(info.Version) || string.IsNullOrEmpty(info.Asset) ||
@@ -208,6 +210,29 @@ public static class RepoClient
             list.Add(info);
         }
         return list;
+    }
+
+    /// <summary>过渡期数据自愈：条目还带着旧的平铺正式版字段，<see cref="UpdateInfo.Versions"/> 里却没有这个版本
+    /// （旧发预览脚本只往 versions 加了一行预览，正式版从没入表；撤出预览后 versions 甚至为空）——用平铺字段补一行
+    /// 正式版，按版本号从新到旧插到该在的位置。不补的话 release 状态下找不到正式版本，整个 mod 会被藏起来
+    /// （已装的还会掉进第三方区）。平铺字段不完整、或 versions 里已有该版本 = 不动。</summary>
+    private static void AddFlatRelease(UpdateInfo info)
+    {
+        if (string.IsNullOrEmpty(info.Version) || string.IsNullOrEmpty(info.Md5)) return;
+        foreach (var v in info.Versions)
+            if (string.Equals(v.Version, info.Version, StringComparison.OrdinalIgnoreCase)) return;
+        var row = new VersionInfo
+        {
+            Version = info.Version, Md5 = info.Md5, Gamekb = info.Gamekb, Notes = info.Notes,
+            Asset = string.IsNullOrEmpty(info.Asset) ? AssetOf(info.Mod, info.Version) : info.Asset,
+        };
+        var at = info.Versions.Count;
+        for (var i = 0; i < info.Versions.Count; i++)
+        {
+            var cmp = RepoDecision.CompareVersions(info.Versions[i].Version, info.Version);
+            if (cmp.HasValue && cmp.Value < 0) { at = i; break; } // 这一行比平铺正式版旧：插到它前面
+        }
+        info.Versions.Insert(at, row);
     }
 
     /// <summary>名单原样行 → 生效行（v2.5.0 统一对象）：新格式行按预览开关取当前可见的最新版本——

@@ -135,7 +135,7 @@
    * errOpen={entryIdx:true}=堆栈展开态（切选/新数据清）；gameVer=MC_ERR_DATA 附带的游戏版本
    * （复制环境头用）。 */
   var S = { host: null, root: null, side: null, cfg: null, sub: null, toastEl: null, patchBtn: null, stageEl: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
-  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '' };
+  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null };
   var ORD = { src: null }; // v2 任务 9：拖拽源 guid（null=无拖拽会话；T10 带出①：改存 guid 防拖拽中键盘重排错位）
   var TH = Object.create(null); // 滑条 100ms 节流句柄表
   var uninstTimer = null;       // v2 任务 10：MC_UNINST_DATA 等待超时句柄
@@ -143,6 +143,7 @@
   var verTimer = null;          // 套件名单单源任务 13：MC_VER_DATA 等待超时句柄
   var verData = null;           // 任务 13：最近版本台账 {repoKey,name,current,versions}（降级确认「返回」重渲列表用）
   var chkTimer = null;          // v3.3：MC_CHK 检查超时兜底句柄（busy 复位）
+  var stageTimer = null;        // v2.5.0：切换 release/preview 等待 C# 回快照的超时句柄
 
   var CSS = ''
     + '#__mc_overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(5,6,10,.8);}'
@@ -160,6 +161,7 @@
     + '#__mc_overlay .__mc-stage{display:inline-flex;align-items:baseline;font-size:12px;line-height:inherit;color:#6b7180;font-family:inherit;font-weight:400;flex-shrink:0;white-space:nowrap;}'
     + '#__mc_overlay .__mc-stage-sep{color:#4a5060;margin-right:4px;}'
     + '#__mc_overlay .__mc-stage-ro{cursor:default;}'
+    + '#__mc_overlay .__mc-stage-busy{opacity:.5;pointer-events:none;}' /* 切换中：按目标状态显示但变淡、不可点 */
     + '#__mc_overlay .__mc-stage:not(.__mc-stage-ro){cursor:pointer;}'
     + '#__mc_overlay .__mc-stage:not(.__mc-stage-ro) .__mc-stage-lb{text-decoration:underline dotted;text-decoration-color:rgba(107,113,128,.55);text-underline-offset:3px;}'
     + '#__mc_overlay .__mc-stage:not(.__mc-stage-ro):hover .__mc-stage-lb{color:#b8bdcb;text-decoration-color:rgba(184,189,203,.9);}'
@@ -184,7 +186,7 @@
     + '#__mc_overlay .__mc-mod-row .__mc-nm{font-size:13.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     + '#__mc_overlay .__mc-mod-row.__mc-off .__mc-nm,#__mc_overlay .__mc-mod-row.__mc-lock .__mc-nm{color:#6b7180;}'
     + '#__mc_overlay .__mc-tag{font-size:11px;line-height:16px;padding:0 5px;border-radius:3px;margin-left:6px;flex-shrink:0;white-space:nowrap;}'
-    + '#__mc_overlay .__mc-tag-preview{color:#e8a33d;background:rgba(232,163,61,.12);}'
+    + '#__mc_overlay .__mc-tag-preview{color:#e8a33d;background:none;padding:0;}' /* preview 标签不要底框：纯琥珀字 */
     + '#__mc_overlay .__mc-tag-dev{color:#9aa0ad;background:rgba(154,160,173,.12);}'
     + '#__mc_overlay .__mc-nmwrap{display:flex;align-items:center;flex:1;min-width:0;}'
     + '#__mc_overlay .__mc-mod-row .__mc-nmwrap .__mc-nm{flex:0 1 auto;}'
@@ -722,8 +724,10 @@
     return h + '</span>';
   }
 
+  /* 阶段标签（侧栏行 / 更新·安装确认窗 / 可用更新列表 / 版本列表共用）：预览版与头部状态标识同名，
+   * 一律写 preview；开发态为中性「开发」。 */
   function stageTagHtml(stage) {
-    if (stage === 'preview') return '<span class="__mc-tag __mc-tag-preview">\u9884\u89c8</span>';
+    if (stage === 'preview') return '<span class="__mc-tag __mc-tag-preview">preview</span>';
     if (stage === 'dev') return '<span class="__mc-tag __mc-tag-dev">\u5f00\u53d1</span>';
     return '';
   }
@@ -2046,8 +2050,9 @@
   }
 
   /* ---- 版本状态切换确认窗（v2.5.0）：release → 确认后切到 preview；preview → 确认后切回 release。
-   * 确认即发 MC_PREVIEW_SET {on} 并关窗；列表随新快照刷新，结果由 C# 的 toast 回报。 ---- */
+   * 确认即 requestStage 并关窗；列表随新快照刷新，结果由 C# 的 toast 回报。 ---- */
   function openStageModal() {
+    if (ST.stageBusy) return; // 切换中不响应
     var se = ST.snap && ST.snap.self;
     var toPreview = !(se && se.preview === 'on');
     openModal('<h3>' + chipHtml(toPreview ? 'amber' : 'blue', icSvg(toPreview ? 'eye' : 'up'))
@@ -2062,9 +2067,34 @@
     if (!go) return;
     go.addEventListener('click', function (e) {
       e.stopPropagation();
-      window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', on: toPreview });
       closeModal();
+      requestStage(toPreview);
     });
+  }
+
+  /* 发出切换：立即按目标状态显示并变淡（切换中），期间不响应重复点击；C# 回的新快照到达
+   * （self.preview 与目标一致，见 __mcRender）即恢复正常，5 秒没等到按失败还原并提示。 */
+  function requestStage(on) {
+    if (ST.stageBusy) return;
+    ST.stageBusy = true;
+    ST.stageWant = on;
+    if (S.stageEl && ST.snap && ST.snap.self) renderSub();
+    window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', on: on });
+    clearTimeout(stageTimer);
+    stageTimer = setTimeout(function () {
+      stageTimer = null;
+      if (!ST.stageBusy) return;
+      clearStageWait();
+      if (S.stageEl && ST.snap && ST.snap.self) renderSub();
+      toast('\u6ca1\u5207\u6362\u8fc7\u53bb', null, true, '\u7a0d\u540e\u518d\u8bd5');
+    }, 5000);
+  }
+
+  function clearStageWait() {
+    ST.stageBusy = false;
+    ST.stageWant = null;
+    clearTimeout(stageTimer);
+    stageTimer = null;
   }
 
   /* ---- v2 任务 8：更新确认弹窗（v3 精简：版本对比一行 + 告警红字（仅异常时）+ 一句生效说明）----
@@ -2081,7 +2111,7 @@
     var verb = repoVerbOf(r);
     var isPv = r.stage === 'preview';
     var h = '<h3>' + chipHtml('blue', icSvg('up')) + verb + ' \u00b7 ' + esc(r.name) + '</h3>'
-      + '<div class="__mc-kv" style="padding:2px 0 0"><span class="__mc-kvv">' + esc(r.local || '\u672a\u5b89\u88c5') + '</span>'
+      + '<div class="__mc-kv" style="padding:2px 0 0;align-items:baseline"><span class="__mc-kvv">' + esc(r.local || '\u672a\u5b89\u88c5') + '</span>'
       + '<span style="color:#6b7180">\u2192</span>'
       + '<span class="__mc-kvv" style="color:#60a5fa;font-size:14px">' + esc(r.remote) + '</span>' + (isPv ? stageTagHtml('preview') : '') + '</div>';
     if (isPv) h += '<div class="__mc-pv-note">\u8fd9\u662f\u9884\u89c8\u7248\uff0c\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002</div>';
@@ -2172,7 +2202,7 @@
         + '<b style="color:#e8e6e0">' + esc(r.name) + '</b>'
         + '<span style="color:#8a90a0;font-size:11px">v' + esc(r.local || '?') + '</span>'
         + '<span style="color:#6b7180">\u2192</span>'
-        + '<span style="color:#60a5fa;font-size:12px">v' + esc(r.remote) + '</span>' + stageTagHtml(r.stage) + '</label>';
+        + '<span style="display:inline-flex;align-items:baseline"><span style="color:#60a5fa;font-size:12px">v' + esc(r.remote) + '</span>' + stageTagHtml(r.stage) + '</span></label>';
       if (r.notes) h += '<details style="margin:4px 0 0 26px"><summary style="cursor:pointer;color:#8a90a0;font-size:11px;user-select:none">\u53d1\u7248\u8bf4\u660e</summary>'
         + '<div class="__mc-md" style="padding:4px 0 2px">' + mdHtml(r.notes) + '</div></details>';
       h += '</div>';
@@ -2321,7 +2351,7 @@
       var it = d.versions[i] || {};
       var cur = d.current != null && String(it.v).toLowerCase() === String(d.current).toLowerCase();
       h += '<div class="__mc-ver-row">'
-        + '<div class="__mc-ver-main"><b style="color:#e8e6e0">v' + esc(it.v) + '</b>' + stageTagHtml(it.stage)
+        + '<div class="__mc-ver-main"><span style="display:inline-flex;align-items:baseline"><b style="color:#e8e6e0">v' + esc(it.v) + '</b>' + stageTagHtml(it.stage) + '</span>'
         + (it.date ? '<span class="__mc-ver-date">' + esc(it.date) + '</span>' : '')
         + (cur ? '<span class="__mc-ver-cur">\u2713 \u4f7f\u7528\u4e2d</span>' : '')
         + '</div><div class="__mc-ver-acts">'
@@ -2380,7 +2410,7 @@
     for (var i = 0; verData && i < verData.versions.length; i++)
       if (verData.versions[i] && String(verData.versions[i].v) === String(v)) pv = verData.versions[i].stage === 'preview';
     if (!setModal('<h3>' + chipHtml('red', icSvg('warn')) + '\u5b89\u88c5\u65e7\u7248\u672c \u00b7 ' + esc(verData.name) + '</h3>'
-      + '<div class="__mc-kv" style="padding:2px 0 0"><span class="__mc-kvv">' + esc(verData.current || '?') + '</span>'
+      + '<div class="__mc-kv" style="padding:2px 0 0;align-items:baseline"><span class="__mc-kvv">' + esc(verData.current || '?') + '</span>'
       + '<span style="color:#6b7180">\u2193</span>'
       + '<span class="__mc-kvv" style="color:#f87171;font-size:14px">' + esc(v) + '</span>' + (pv ? stageTagHtml('preview') : '') + '</div>'
       + '<div class="__mc-risk">\u65e7\u7248\u672c\u53ef\u80fd\u4e0d\u9002\u914d\u5f53\u524d\u6e38\u620f\u7248\u672c\uff0c\u5b58\u6863\u7531\u65b0\u7248\u5199\u8fc7\uff0c\u5efa\u8bae\u5148\u5907\u4efd\u5b58\u6863</div>'
@@ -3026,11 +3056,14 @@
       S.sub.removeAttribute('data-interactive');
     }
     if (!S.stageEl) return;
-    /* 版本状态标识：release（正式版）/ preview（预览版，琥珀）——点击弹确认窗切换 */
-    var pvOn = se.preview === 'on';
-    S.stageEl.className = '__mc-stage' + (pvOn ? ' __mc-stage-preview' : '');
+    /* 版本状态标识：release（正式版）/ preview（预览版，琥珀）——点击弹确认窗切换。
+     * 切换中（stageBusy）先按目标状态显示并变淡，等 C# 回的快照到达再落定。 */
+    var pvOn = ST.stageBusy ? !!ST.stageWant : se.preview === 'on';
+    S.stageEl.className = '__mc-stage' + (pvOn ? ' __mc-stage-preview' : '') + (ST.stageBusy ? ' __mc-stage-busy' : '');
     S.stageEl.querySelector('.__mc-stage-lb').textContent = pvOn ? 'preview' : 'release';
-    S.stageEl.title = pvOn ? '\u5f53\u524d\u663e\u793a\u9884\u89c8\u7248 mod\uff0c\u70b9\u51fb\u5207\u56de\u6b63\u5f0f\u7248' : '\u5f53\u524d\u663e\u793a\u6b63\u5f0f\u7248 mod\uff0c\u70b9\u51fb\u5207\u6362\u5230\u9884\u89c8\u7248';
+    S.stageEl.title = ST.stageBusy ? '\u5207\u6362\u4e2d\u2026'
+      : (pvOn ? '\u5f53\u524d\u663e\u793a\u9884\u89c8\u7248 mod\uff0c\u70b9\u51fb\u5207\u56de\u6b63\u5f0f\u7248' : '\u5f53\u524d\u663e\u793a\u6b63\u5f0f\u7248 mod\uff0c\u70b9\u51fb\u5207\u6362\u5230\u9884\u89c8\u7248');
+    S.stageEl.setAttribute('aria-busy', ST.stageBusy ? 'true' : 'false');
   }
 
   function renderAll() {
@@ -3046,6 +3079,8 @@
     window.__mcLastSnapshot = snapshot; // 调试/CDP 断言镜像（T6 存根语义保留）
     window.__mcSnapSeq = (window.__mcSnapSeq || 0) + 1; // 推送序号（CDP 判"新快照到达"用）
     ST.snap = snapshot;
+    // 切换等待落定：新快照的状态与目标一致 = C# 已切换，结束“切换中”
+    if (ST.stageBusy && snapshot && snapshot.self && (snapshot.self.preview === 'on') === !!ST.stageWant) clearStageWait();
     if (ST.sel == null && snapshot && snapshot.mods && snapshot.mods.length) ST.sel = snapshot.mods[0].guid;
     renderAll();
   };
@@ -3191,6 +3226,7 @@
     ST.uninstGuid = null; clearUninstTimer(); // v2 任务 10：卸载明细等待随面板拆终止
     ST.cfGuid = null; clearCfTimer();         // v2 任务 11：冲突详情等待随面板拆终止
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13：版本列表等待随面板拆终止
+    clearStageWait(); // v2.5.0：切换等待随面板拆终止（重开按快照实际状态显示）
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12：碰撞汇总弹窗态随面板拆清
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16：错误视图随面板拆复位（重开经头部按钮重拉）
     ORD.src = null; // v2 任务 9：面板拆=拖拽会话终止（重开面板需重新 dragstart）
@@ -3235,6 +3271,7 @@
     ST.uninstGuid = null; clearUninstTimer(); // v2 任务 10
     ST.cfGuid = null; clearCfTimer();         // v2 任务 11
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13
+    clearStageWait(); // v2.5.0
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16
     ORD.src = null; // v2 任务 9
