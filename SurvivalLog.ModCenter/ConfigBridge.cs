@@ -112,6 +112,7 @@ internal static class ConfigBridge
         public List<RepoRow> Rows;                // 1
         public Dictionary<string, RepoClient.UpdateInfo> Infos; // 1（repoKey → 名单行；下载链直用）
         public List<RepoClient.UpdateInfo> Entries; // 1：本轮名单原样行（成功=新拉，成功轮 Apply；失败轮 null 不动缓存）
+        public string PreviewKeyHash;             // 1：本轮名单顶层的预览秘钥哈希（整套件一把秘钥；失败轮 null 不动）
         public bool FetchFailed;                  // 1：suite.json 拉取失败（行=缓存名单重建，"使用上次结果"）
         public bool Manual;                       // 1：v2.2.0 手动检查轮（收割后推 MC_UPDATES_READY）；预检 false
         public string RepoKey;                    // 2/3
@@ -167,6 +168,7 @@ internal static class ConfigBridge
             {
                 Ver = ModCenterPlugin.Version, Ics = RepoIcsOf(ModCenterPlugin.Guid, repoPend),
                 Preview = PreviewChannel.Enabled ? "on" : null, // 预览开关（v2.5.0 纯开关：开=名单含预览版本）
+                PreviewKey = PreviewChannel.KeyOk(null),        // 本机已记住有效秘钥（与线上哈希一致）：切到 preview 不用再输
                 Dev = PreviewChannel.DevChannel,
             },
             // T16 I-2：缺壳 → 面板顶部告警（更新/卸载/排序/停用全部不会执行）
@@ -1359,7 +1361,7 @@ internal static class ConfigBridge
                 // （成功=新名单，失败=缓存名单，同一 BuildRows 纯函数）。
                 if (failed) Log("repo fetch: 失败（status=" + suite.Status + "），缓存名单 " + SuiteRoster.Entries.Count + " 行兜底");
                 else Log("repo fetch: 名单 " + entries.Count + " 行");
-                RepoQueue.Enqueue(new RepoUi { Kind = 1, Entries = entries, FetchFailed = failed, Manual = manual });
+                RepoQueue.Enqueue(new RepoUi { Kind = 1, Entries = entries, PreviewKeyHash = suite.PreviewKeyHash, FetchFailed = failed, Manual = manual });
             }
             catch (Exception e) // T8 遗留修①：异常也收尾——Kind 5 回主线程复位 _repoFetching（防永久"检查中"）
             {
@@ -1369,10 +1371,21 @@ internal static class ConfigBridge
         });
     }
 
-    /// <summary>预览开关切换（MC_PREVIEW_SET {on}，v2.5.0 纯开关）：写 cfg → 名单就地重建生效行
-    /// （不重新拉取）→ 同拍推新快照与仓库数据；版本台账缓存清空（可见版本集变了）。</summary>
-    private static void HandlePreviewSet(bool on)
+    /// <summary>预览切换（MC_PREVIEW_SET {on, key?}，v2.5.0）：写 cfg → 名单就地重建生效行
+    /// （不重新拉取）→ 同拍推新快照与仓库数据；版本台账缓存清空（可见版本集变了）。
+    /// 切到 preview 要过秘钥门槛（整套件一把秘钥）：带了秘钥看秘钥，没带看本机记住的哈希（首次通过后保存在 cfg）；
+    /// 过不了就只回 <c>MC_PREVIEW_RESULT {ok:false, reason}</c>（wrong = 秘钥不对；none = 名单里没配哈希，作者没开放
+    /// 预览），不切换、不 toast。带秘钥通过 = 首次输入，记住它的哈希，之后切换不再问（线上哈希变了才需要重输）。
+    /// 切回 release 不用秘钥。</summary>
+    private static void HandlePreviewSet(bool on, string key)
     {
+        if (on && !PreviewChannel.Enabled && !PreviewChannel.KeyOk(key))
+        {
+            PushEvent("{\"type\":\"MC_PREVIEW_RESULT\",\"ok\":false,\"reason\":"
+                + JsonW.Str(string.IsNullOrEmpty(SuiteRoster.PreviewKeyHash) ? "none" : "wrong") + "}");
+            return;
+        }
+        if (on && !PreviewChannel.Enabled && !string.IsNullOrEmpty(key)) PreviewChannel.SaveKey(key.Trim());
         if (PreviewChannel.Enabled == on)
         {
             PushRender(BuildSnapshot().ToJson()); // 已是目标状态：仍回一帧快照，面板的「切换中」等待以此结束
@@ -1670,7 +1683,7 @@ internal static class ConfigBridge
                 // 失败轮（FetchFailed）传 null 不覆盖——保留旧缓存等下次成功。
                 if (!ui.FetchFailed)
                 {
-                    SuiteRoster.Apply(ui.Entries);
+                    SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash);
                     VersionCatalog.Clear(); // 名单换新：新格式行的版本列表随之变化，台账按需重建
                 }
                 ui.Rows = RepoDecision.Build(SuiteRoster.BuildRows(SuiteRoster.Entries, RepoDecision.CaptureLocalVersions()));
@@ -2739,10 +2752,11 @@ internal static class ConfigBridge
                         case "MC_UPD_VER":
                             HandleUpdVer(GetStr(el, "repoKey"), GetStr(el, "version"));
                             break;
-                        case "MC_PREVIEW_SET": // v2.5.0 预览开关：{on:true|false}
+                        case "MC_PREVIEW_SET": // v2.5.0 预览切换：{on:true|false, key?}（切到 preview 带秘钥）
                             HandlePreviewSet(el.TryGetProperty("on", out var pon)
                                 && (pon.ValueKind == JsonValueKind.True
-                                    || (pon.ValueKind == JsonValueKind.String && bool.TryParse(pon.GetString(), out var pb) && pb)));
+                                    || (pon.ValueKind == JsonValueKind.String && bool.TryParse(pon.GetString(), out var pb) && pb)),
+                                GetStr(el, "key"));
                             break;
                         // v2 任务 9：加载排序模式（进模式拉序 / 保存顺序覆盖——校验+整替在专门节）
                         case "MC_ORDER_GET":

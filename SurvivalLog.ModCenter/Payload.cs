@@ -38,6 +38,7 @@ public sealed class Snapshot
             sb.Append(']');
         }
         if (!string.IsNullOrEmpty(Self?.Preview)) sb.Append(",\"preview\":").Append(JsonW.Str(Self.Preview));
+        if (Self?.PreviewKey == true) sb.Append(",\"previewKey\":true"); // v2.5.0：本机已记住有效秘钥（false 不输出）
         if (Self?.Dev == true) sb.Append(",\"dev\":true");
         sb.Append("},\"mods\":[");
         for (var i = 0; i < Mods.Count; i++)
@@ -63,6 +64,7 @@ public sealed class SelfInfo
     public string Ver; // ModCenter 版本（csproj 单源 <Version>；由 ModCenterPlugin.Version 注入）
     public List<IcInfo> Ics; // v2.0.4：面板自身行徽标（仓库态 ↑黄/⚠橙——仓库页退役后自更新的唯一入口）；null/空不输出（协议向后兼容）
     public string Preview;
+    public bool PreviewKey; // v2.5.0：本机已记住有效秘钥（保存的哈希与线上一致）——切到 preview 不用再输；false 不输出
     public bool Dev;
 }
 

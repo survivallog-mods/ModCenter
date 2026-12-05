@@ -135,7 +135,7 @@
    * errOpen={entryIdx:true}=堆栈展开态（切选/新数据清）；gameVer=MC_ERR_DATA 附带的游戏版本
    * （复制环境头用）。 */
   var S = { host: null, root: null, side: null, cfg: null, sub: null, toastEl: null, patchBtn: null, stageEl: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
-  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null };
+  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null, stageWait: false, stageKey: '', stageMsg: null };
   var ORD = { src: null }; // v2 任务 9：拖拽源 guid（null=无拖拽会话；T10 带出①：改存 guid 防拖拽中键盘重排错位）
   var TH = Object.create(null); // 滑条 100ms 节流句柄表
   var uninstTimer = null;       // v2 任务 10：MC_UNINST_DATA 等待超时句柄
@@ -162,6 +162,10 @@
     + '#__mc_overlay .__mc-stage-sep{color:#4a5060;margin-right:4px;}'
     + '#__mc_overlay .__mc-stage-ro{cursor:default;}'
     + '#__mc_overlay .__mc-stage-busy{opacity:.5;pointer-events:none;}' /* 切换中：按目标状态显示但变淡、不可点 */
+    /* 切到 preview 的秘钥输入框（整套件一把秘钥，只是门槛）与行内提示 */
+    + '#__mc_overlay .__mc-stage-key input{width:100%;box-sizing:border-box;background:#0f1219;border:1px solid #2a2f3d;border-radius:7px;padding:7px 10px;font-family:inherit;font-size:12.5px;color:#e8e6e0;outline:none;}'
+    + '#__mc_overlay .__mc-stage-key input:focus{border-color:#e8a33d;}'
+    + '#__mc_overlay .__mc-stage-msg{margin-top:6px;font-size:12px;line-height:1.6;color:#f87171;}'
     + '#__mc_overlay .__mc-stage:not(.__mc-stage-ro){cursor:pointer;}'
     + '#__mc_overlay .__mc-stage:not(.__mc-stage-ro) .__mc-stage-lb{text-decoration:underline dotted;text-decoration-color:rgba(107,113,128,.55);text-underline-offset:3px;}'
     + '#__mc_overlay .__mc-stage:not(.__mc-stage-ro):hover .__mc-stage-lb{color:#b8bdcb;text-decoration-color:rgba(184,189,203,.9);}'
@@ -2049,17 +2053,24 @@
     return h;
   }
 
-  /* ---- 版本状态切换确认窗（v2.5.0）：release → 确认后切到 preview；preview → 确认后切回 release。
-   * 确认即 requestStage 并关窗；列表随新快照刷新，结果由 C# 的 toast 回报。 ---- */
+  /* ---- 版本状态切换确认窗（v2.5.0）：切到 preview 要过秘钥门槛（整套件一把，作者发的口令——只是个门槛，
+   * 挡住随手乱点、遇到问题又来找作者的人）。秘钥只在首次切换时输入：通过后 C# 记住它的哈希（快照 self.previewKey=true），
+   * 之后再切就是普通确认窗；作者换了秘钥（self.previewKey 变回 false）才重新问。preview → release 直接确认。
+   * 秘钥由 C# 判定，不对回 MC_PREVIEW_RESULT {ok:false}，弹窗就地提示。 ---- */
   function openStageModal() {
     if (ST.stageBusy) return; // 切换中不响应
     var se = ST.snap && ST.snap.self;
-    var toPreview = !(se && se.preview === 'on');
+    var isPreview = !!(se && se.preview === 'on');
+    if (!isPreview && !(se && se.previewKey)) { // release → preview，且本机没记住秘钥：带秘钥输入框
+      ST.stageKey = ''; ST.stageMsg = null; ST.stageWait = false;
+      renderStageModal();
+      return;
+    }
+    // 不用输秘钥的两种：preview → release；release → preview 且本机已记住有效秘钥
+    var toPreview = !isPreview;
     openModal('<h3>' + chipHtml(toPreview ? 'amber' : 'blue', icSvg(toPreview ? 'eye' : 'up'))
       + (toPreview ? '\u5207\u6362\u5230\u9884\u89c8\u7248' : '\u5207\u56de\u6b63\u5f0f\u7248') + '</h3>'
-      + '<div class="__mc-m-sec"><div class="__mc-m-txt">' + (toPreview
-        ? '\u5207\u6362\u540e\uff0c\u5217\u8868\u91cc\u4f1a\u51fa\u73b0\u9884\u89c8\u7248\u7684 mod\uff0c\u53ef\u4ee5\u62a2\u5148\u66f4\u65b0\u3002<br>\u9884\u89c8\u7248\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002\u73b0\u5728\u8fd8\u6ca1\u6709\u9884\u89c8\u7248\u7684\u8bdd\uff0c\u5217\u8868\u4e0d\u4f1a\u6709\u53d8\u5316\u3002'
-        : '\u5207\u6362\u540e\uff0c\u5217\u8868\u53ea\u663e\u793a\u6b63\u5f0f\u7248\u3002') + '</div></div>'
+      + '<div class="__mc-m-sec"><div class="__mc-m-txt">' + (toPreview ? STAGE_TIP : '\u5207\u6362\u540e\uff0c\u5217\u8868\u53ea\u663e\u793a\u6b63\u5f0f\u7248\u3002') + '</div></div>'
       + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-mact="close">\u53d6\u6d88</button>'
       + '<button type="button" class="__mc-btn __mc-btn-pri" data-pact="stage">'
       + (toPreview ? '\u5207\u6362\u5230\u9884\u89c8' : '\u5207\u56de\u6b63\u5f0f\u7248') + '</button></div>');
@@ -2068,25 +2079,99 @@
     go.addEventListener('click', function (e) {
       e.stopPropagation();
       closeModal();
-      requestStage(toPreview);
+      requestStage(toPreview, null);
     });
   }
 
+  /* 切到预览版的说明（秘钥弹窗与免秘钥确认窗共用） */
+  var STAGE_TIP = '\u5207\u6362\u540e\uff0c\u5217\u8868\u91cc\u4f1a\u51fa\u73b0\u9884\u89c8\u7248\u7684 mod\uff0c\u53ef\u4ee5\u62a2\u5148\u66f4\u65b0\u3002<br>\u9884\u89c8\u7248\u53ef\u80fd\u4e0d\u7a33\u5b9a\uff0c\u9047\u5230\u95ee\u9898\u8bf7\u53cd\u9988\u7ed9\u4f5c\u8005\u3002\u73b0\u5728\u8fd8\u6ca1\u6709\u9884\u89c8\u7248\u7684\u8bdd\uff0c\u5217\u8868\u4e0d\u4f1a\u6709\u53d8\u5316\u3002';
+
+  /* 秘钥弹窗的行内提示（key = ST.stageMsg） */
+  var STAGE_MSG = {
+    empty: '\u8bf7\u8f93\u5165\u79d8\u94a5',
+    wrong: '\u79d8\u94a5\u4e0d\u5bf9\uff0c\u6838\u5bf9\u540e\u518d\u8bd5',
+    none: '\u76ee\u524d\u6ca1\u6709\u5f00\u653e\u9884\u89c8',
+    timeout: '\u6ca1\u8fde\u4e0a\uff0c\u7a0d\u540e\u518d\u8bd5'
+  };
+
+  function stageModalHtml() {
+    var wait = ST.stageWait;
+    var dis = wait ? ' disabled' : '';
+    return '<h3>' + chipHtml('amber', icSvg('eye')) + '\u5207\u6362\u5230\u9884\u89c8\u7248</h3>'
+      + '<div class="__mc-m-sec"><div class="__mc-m-txt">' + STAGE_TIP + '</div></div>'
+      + '<div class="__mc-m-sec __mc-stage-key"><input type="text" id="__mc_stage_key" placeholder="\u8f93\u5165\u4f5c\u8005\u53d1\u7684\u79d8\u94a5" aria-label="\u9884\u89c8\u79d8\u94a5" spellcheck="false" autocomplete="off" value="' + esc(ST.stageKey) + '"' + dis + '>'
+      + (ST.stageMsg ? '<div class="__mc-stage-msg" role="alert">' + STAGE_MSG[ST.stageMsg] + '</div>' : '')
+      + '</div>'
+      + '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-mact="close"' + dis + '>\u53d6\u6d88</button>'
+      + '<button type="button" class="__mc-btn __mc-btn-pri" data-pact="stage"' + dis + '>' + (wait ? '\u9a8c\u8bc1\u4e2d\u2026' : '\u5207\u6362\u5230\u9884\u89c8') + '</button></div>';
+  }
+
+  function renderStageModal() {
+    openModal(stageModalHtml()); // 填内容 + 显示弹窗层（setModal 已绑定「取消」）
+    if (!stageModalOpen()) return;
+    var inp = S.mdl.querySelector('#__mc_stage_key');
+    if (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        stageSubmit();
+      });
+      if (!ST.stageWait) inp.focus();
+    }
+    var go = S.mdl.querySelector('[data-pact="stage"]');
+    if (go) go.addEventListener('click', function (e) { e.stopPropagation(); stageSubmit(); });
+  }
+
+  /* 提交秘钥：空 → 行内提示；否则弹窗转「验证中…」交给 C# 判定（期间头部标识同步显示切换中）。 */
+  function stageSubmit() {
+    if (ST.stageWait || ST.stageBusy) return;
+    var inp = S.mdl && S.mdl.querySelector('#__mc_stage_key');
+    var key = inp ? String(inp.value || '').trim() : '';
+    ST.stageKey = key;
+    if (!key) { ST.stageMsg = 'empty'; renderStageModal(); return; }
+    ST.stageMsg = null;
+    ST.stageWait = true;
+    renderStageModal();
+    requestStage(true, key);
+  }
+
+  /* C# 的秘钥判定回包（只在「切到预览」等待中有效）：不切换；弹窗还开着就地提示，已关则 toast。 */
+  function onStageResult(ev) {
+    if (!ST.stageBusy || ST.stageWant !== true || !ST.stageWait) return;
+    var msg = ev && ev.reason === 'none' ? 'none' : 'wrong';
+    clearStageWait();
+    ST.stageWait = false;
+    ST.stageMsg = msg;
+    if (S.stageEl && ST.snap && ST.snap.self) renderSub();
+    if (stageModalOpen()) renderStageModal();
+    else toast(STAGE_MSG[msg], 'info');
+  }
+
+  function stageModalOpen() {
+    return !!(modalOpen() && S.mdl && S.mdl.querySelector('#__mc_stage_key'));
+  }
+
   /* 发出切换：立即按目标状态显示并变淡（切换中），期间不响应重复点击；C# 回的新快照到达
-   * （self.preview 与目标一致，见 __mcRender）即恢复正常，5 秒没等到按失败还原并提示。 */
-  function requestStage(on) {
+   * （self.preview 与目标一致，见 __mcRender）即恢复正常，5 秒没等到按失败还原并提示。
+   * key 给出 = 切到 preview 的秘钥请求（带上秘钥；弹窗停在「验证中…」等 C# 判定）。 */
+  function requestStage(on, key) {
     if (ST.stageBusy) return;
     ST.stageBusy = true;
     ST.stageWant = on;
     if (S.stageEl && ST.snap && ST.snap.self) renderSub();
-    window.__mcOutbox.push({ type: 'MC_PREVIEW_SET', on: on });
+    window.__mcOutbox.push(key == null ? { type: 'MC_PREVIEW_SET', on: on } : { type: 'MC_PREVIEW_SET', on: on, key: key });
     clearTimeout(stageTimer);
     stageTimer = setTimeout(function () {
       stageTimer = null;
       if (!ST.stageBusy) return;
       clearStageWait();
       if (S.stageEl && ST.snap && ST.snap.self) renderSub();
-      toast('\u6ca1\u5207\u6362\u8fc7\u53bb', null, true, '\u7a0d\u540e\u518d\u8bd5');
+      if (ST.stageWait) { // 秘钥弹窗还等着 C# 判定：就地提示，让玩家重试
+        ST.stageWait = false;
+        ST.stageMsg = 'timeout';
+        if (stageModalOpen()) renderStageModal();
+        else toast(STAGE_MSG.timeout, 'info');
+      } else toast('\u6ca1\u5207\u6362\u8fc7\u53bb', null, true, '\u7a0d\u540e\u518d\u8bd5');
     }, 5000);
   }
 
@@ -3079,8 +3164,14 @@
     window.__mcLastSnapshot = snapshot; // 调试/CDP 断言镜像（T6 存根语义保留）
     window.__mcSnapSeq = (window.__mcSnapSeq || 0) + 1; // 推送序号（CDP 判"新快照到达"用）
     ST.snap = snapshot;
-    // 切换等待落定：新快照的状态与目标一致 = C# 已切换，结束“切换中”
-    if (ST.stageBusy && snapshot && snapshot.self && (snapshot.self.preview === 'on') === !!ST.stageWant) clearStageWait();
+    // 切换等待落定：新快照的状态与目标一致 = C# 已切换，结束“切换中”（秘钥弹窗还开着就关掉）
+    if (ST.stageBusy && snapshot && snapshot.self && (snapshot.self.preview === 'on') === !!ST.stageWant) {
+      clearStageWait();
+      if (ST.stageWait) {
+        ST.stageWait = false;
+        if (stageModalOpen()) closeModal();
+      }
+    }
     if (ST.sel == null && snapshot && snapshot.mods && snapshot.mods.length) ST.sel = snapshot.mods[0].guid;
     renderAll();
   };
@@ -3162,6 +3253,7 @@
     if (event && event.type === 'MC_UNINST_DATA') onUninstData(event);
     /* 套件名单单源任务 13：版本台账（MC_VER_DATA）→ 占位壳换版本列表 */
     if (event && event.type === 'MC_VER_DATA') onVerData(event);
+    if (event && event.type === 'MC_PREVIEW_RESULT') onStageResult(event); // v2.5.0：切到 preview 的秘钥判定
     /* v2 任务 11：冲突详情（MC_CF_DATA）→ 占位壳换真卡片（L1 卡片 + L3 同域卡） */
     if (event && event.type === 'MC_CF_DATA') onCfData(event);
     /* 任务 16：错误日志数据（MC_ERR_DATA）——存 ST.errRows/gameVer；错误视图开着才重绘
@@ -3227,6 +3319,7 @@
     ST.cfGuid = null; clearCfTimer();         // v2 任务 11：冲突详情等待随面板拆终止
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13：版本列表等待随面板拆终止
     clearStageWait(); // v2.5.0：切换等待随面板拆终止（重开按快照实际状态显示）
+    ST.stageWait = false; ST.stageMsg = null; ST.stageKey = '';
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12：碰撞汇总弹窗态随面板拆清
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16：错误视图随面板拆复位（重开经头部按钮重拉）
     ORD.src = null; // v2 任务 9：面板拆=拖拽会话终止（重开面板需重新 dragstart）
@@ -3272,6 +3365,7 @@
     ST.cfGuid = null; clearCfTimer();         // v2 任务 11
     ST.verKey = null; clearVerTimer(); verData = null; // 任务 13
     clearStageWait(); // v2.5.0
+    ST.stageWait = false; ST.stageMsg = null; ST.stageKey = '';
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16
     ORD.src = null; // v2 任务 9

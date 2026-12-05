@@ -72,6 +72,7 @@ public sealed class ModCenterPlugin : BasePlugin
     internal static ConfigEntry<bool> DebugPatchScan;
 
     internal static ConfigEntry<bool> PreviewEnabled;
+    internal static ConfigEntry<string> PreviewKeyHash; // 首次切到 preview 输入的秘钥通过后，保存其哈希；之后切换不再要秘钥
     internal static ConfigEntry<bool> DebugDevChannel;
 
     public override void Load()
@@ -101,7 +102,9 @@ public sealed class ModCenterPlugin : BasePlugin
         NetworkDownloadTimeoutMs = Config.Bind("Network", "DownloadTimeoutMs", 60000,
             "下载 zip 资产的超时，毫秒。超时即失败降级（半成品 .part 会被清理），不重试。");
         PreviewEnabled = Config.Bind("Preview", "Enabled", false,
-            "预览版开关。打开后列表里会出现带「预览」标记的 mod，可以抢先更新；预览版可能不稳定，遇到问题请反馈给作者。");
+            "预览版开关。首次打开需要作者发的秘钥（整套件一把），通过后会记住；预览版可能不稳定，遇到问题请反馈给作者。");
+        PreviewKeyHash = Config.Bind("Preview", "KeyHash", "",
+            "预览秘钥通过后保存的哈希（面板自动维护，不用手改）。作者换了秘钥或这里留空时，下次切到预览版要重新输入。");
 
         DebugNetSelfTest = Config.Bind("Debug", "NetSelfTest", false,
             "网络自诊断探针（默认关，仅供开发验证）。true 时启动 10 秒后对 RobotSpeed\n" +

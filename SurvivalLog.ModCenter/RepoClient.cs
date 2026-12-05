@@ -121,11 +121,21 @@ public static class RepoClient
     {
         public List<UpdateInfo> Suite; // 解析成功的行；null = 名单不可用
         public int Status;             // 200=拿到（≥1 行）；0=其余失败（CosBase 未配/网络/解析/零行）
+        public string PreviewKeyHash;  // 顶层 previewKeyHash（预览秘钥的 SHA-256；缺省 null = 预览未开放）
+    }
+
+    /// <summary>名单文件解析结果（桶根 suite.json 与本地缓存同形）：Mods = 条目原样行；
+    /// PreviewKeyHash = 顶层可选字段 <c>previewKeyHash</c>——预览秘钥的 SHA-256，面板用它判断玩家输入的秘钥对不对
+    /// （只是个门槛，挡住随手乱点的人；不是安全机制）。缺省 null = 作者没开放预览，任何秘钥都不对。</summary>
+    internal sealed class RosterDoc
+    {
+        public List<UpdateInfo> Mods;
+        public string PreviewKeyHash;
     }
 
     /// <summary>聚合检查（v2.4.0 COS-only）：GET 桶根 suite.json（<b>1 次直拉</b>，无 API 消耗）
     /// → 解析 N 行 UpdateInfo（契约与 update.json 五字段同构 + assetUrl + 可选名单字段；
-    /// 发布侧 = 套件根 publish-index.ps1 聚合脚本）。任何失败（CosBase 未配置/网络/JSON 坏/
+    /// 发布侧 = 各仓发版脚本经 sync-cos.ps1 增量维护）。任何失败（CosBase 未配置/网络/JSON 坏/
     /// 解析不符/零行）→ Status=0、Suite=null，调用方按名单缓存兜底或空表降级。
     /// 类内零重试（同款纪律）。</summary>
     public static async Task<SuiteResult> FetchSuite()
@@ -133,8 +143,9 @@ public static class RepoClient
         try
         {
             var json = await GetString(CosBase + "/suite.json", CheckTimeoutMs);
-            var parsed = ParseSuiteJson(json);
-            if (parsed != null) return new SuiteResult { Suite = parsed, Status = 200 };
+            var parsed = ParseRosterJson(json);
+            if (parsed != null && parsed.Mods.Count > 0)
+                return new SuiteResult { Suite = parsed.Mods, PreviewKeyHash = parsed.PreviewKeyHash, Status = 200 };
             ModCenterPlugin.Log("warn fetch suite 解析不符（零行/结构坏）");
         }
         catch (Exception e)
@@ -153,27 +164,22 @@ public static class RepoClient
     /// 新格式名单行不写 asset，按此推导。</summary>
     public static string AssetOf(string repoKey, string version) => "SurvivalLog." + repoKey + "_v" + version + ".zip";
 
-    /// <summary>解析 suite.json（COS 桶根）：根对象取 mods 数组 → <see cref="ParseMods"/>；结构不符
-    /// （非对象/无 mods 数组）或零行返回 null（调用方按名单缓存/空表降级）。JSON 语法坏抛
-    /// JsonException，由调用方 catch。</summary>
-    private static List<UpdateInfo> ParseSuiteJson(string json)
+    /// <summary>解析名单文件（桶根 suite.json 与本地缓存 BepInEx\ModCenter\suite-cache.json 同形，网络与缓存共用）：
+    /// 根对象取 mods 数组 → <see cref="ParseMods"/>，顶层可选 <c>previewKeyHash</c> 一并带出。结构不符（非对象 /
+    /// 无 mods 数组）返回 null（调用方按坏文件处理）；零行由调用方决定是否算失败（网络算，缓存不算）。
+    /// JSON 语法坏抛 JsonException，由调用方 catch。</summary>
+    internal static RosterDoc ParseRosterJson(string json)
     {
         using var doc = JsonDocument.Parse(json);
-        if (!doc.RootElement.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
             return null;
-        var list = ParseMods(mods);
-        return list == null || list.Count == 0 ? null : list;
-    }
-
-    /// <summary>解析本地名单缓存（BepInEx\ModCenter\suite-cache.json，与 suite.json 同形）：结构不符
-    /// 返回 null（调用方按坏缓存处理）；零行返回空表。</summary>
-    internal static List<UpdateInfo> ParseCacheJson(string json)
-    {
-        using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object
-            || !doc.RootElement.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
-            return null;
-        return ParseMods(mods);
+        return new RosterDoc
+        {
+            Mods = ParseMods(mods),
+            PreviewKeyHash = GetStr(root, "previewKeyHash"),
+        };
     }
 
     /// <summary>名单行解析（v2.5.0 统一对象，网络与缓存共用）：一个 mod 一条，缺 mod 丢行。

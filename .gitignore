@@ -5,3 +5,4 @@ release/
 .playwright-mcp/
 .zcode/
 coscli_output/
+/发版物料/

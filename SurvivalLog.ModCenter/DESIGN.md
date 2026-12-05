@@ -282,7 +282,7 @@ v2 在此之上补齐**生命周期闭环**（作者 2026-10-28 拍板，spec §
 | `MC_SCAN` | — | L2 重扫（主线程）→ 推新快照 + `MC_SCAN_DATA` |
 | `MC_RESTART` | — | FlushDirty → 拉分离进程（PID 精确等待→9s→steam 协议重拉）→ 1.6s 后 `Application.Quit()`；请求失败不退出 |
 | `MC_PENDING_UNDO` | — | 删除 `pending.json`（ops+order 全清）+ 删除自更新预置 flag（T16）→ 同拍推快照/摘要 + toast |
-| `MC_PREVIEW_SET` | `on` | 预览开关：写 cfg `Preview.Enabled`、清版本台账缓存、名单就地重建生效行（不重新拉取）、推快照与仓库数据 + toast；值没变直接返回（§11.3） |
+| `MC_PREVIEW_SET` | `on` / `key`（切到 preview 时带） | 预览切换：秘钥不对只回 `MC_PREVIEW_RESULT`（不切换）；通过后写 cfg `Preview.Enabled`、清版本台账缓存、名单就地重建生效行（不重新拉取）、推快照与仓库数据 + toast；值没变也回一帧快照（§11.3） |
 
 ### 3.2 出（C# → 面板）
 
@@ -1121,16 +1121,26 @@ mod 标识取 dll 文件名（`SurvivalLog.<Mod>.dll`），清单与 dll 同一�
 
 ### 11.3 预览开关
 
-**cfg**：`Preview.Enabled`（bool，默认 false）、`Debug.DevChannel`。`PreviewChannel` 只是 cfg 的读写口
-（`Enabled` / `Set` / `DevChannel`），没有状态机。头部版本号右侧的状态标识 `release` / `preview` → 点击弹确认窗
-（「切换到预览」/「切回正式版」）→ 确认即发 outbox `MC_PREVIEW_SET {on}` 并关窗 → `HandlePreviewSet`：写 cfg →
+**cfg**：`Preview.Enabled`（bool，默认 false）、`Preview.KeyHash`（string，默认空——首次通过的秘钥哈希，面板自动维护）、
+`Debug.DevChannel`。`PreviewChannel` 是 cfg 的读写口（`Enabled` / `Set` / `SavedHash` / `SaveKey` / `DevChannel`）
+加秘钥判定（`KeyHashOf` / `KeyOk`），没有状态机。头部版本号右侧的状态标识
+`release` / `preview` → 点击弹窗 → outbox `MC_PREVIEW_SET {on, key?}` → `HandlePreviewSet`：写 cfg →
 `VersionCatalog.Clear()` → `SuiteRoster.SetPreview` → `RebuildRepoRows` → toast（「已切换到预览版」/「已切回正式版」）→
 同拍推快照与仓库数据。值没变也回一帧快照（面板的「切换中」等待以此结束）；不涉及网络，没有竞态守卫。
 快照 `self.preview = "on"` 表示 `preview`（`release` 不输出）。**切换中的反馈**（面板 `requestStage`）：确认后立即按目标
 状态显示并变淡（`.__mc-stage-busy`，不可点、不响应重复点击），C# 回的快照状态与目标一致即恢复；5 秒没等到按失败还原并
-toast。往返时延 = outbox 轮询间隔（0.2s，见 §3）+ 快照构建，实际约 0.2～0.5 秒。
+提示。往返时延 = outbox 轮询间隔（0.2s，见 §3）+ 快照构建，实际约 0.2～0.5 秒。
 
-**代价（作者接受）**：没有秘钥校验，谁知道开关谁就能开；开关关着时预览版本对玩家不存在。
+**秘钥门槛（整套件只有一把秘钥）**：切到 `preview` 要过秘钥门槛，切回 `release` 不用；秘钥**只在首次切换时输入**——通过后
+`SaveKey` 把它的哈希记进本机 cfg `Preview.KeyHash`（存哈希不存原文），之后 `KeyOk(null)` 拿保存的哈希与线上比对，
+对得上就不再问（快照 `self.previewKey = true`，面板走无输入的确认窗）；线上哈希变了（作者换秘钥）或本机配置被清
+（卸载重装）才需要重输。秘钥只是门槛——挡住
+随手乱点、遇到问题又来找作者的人，不是安全机制。正确秘钥的 SHA-256 放在名单文件**顶层**的 `previewKeyHash`
+（`RepoClient.ParseRosterJson` 读出 → `SuiteRoster.PreviewKeyHash`，网络与本地缓存同源；所有 mod 共用，条目里没有
+这个字段）。`HandlePreviewSet`：`on` 且当前不是 preview 时先 `PreviewChannel.KeyOk(key)`——不对就只回
+`MC_PREVIEW_RESULT {ok:false, reason}`（`wrong` = 秘钥不对；`none` = 名单没配哈希，作者没开放预览），不切换、不 toast。
+换秘钥只改线上名单（发布侧 `set-preview-key.ps1`），不用发新版面板；已经是 preview 的玩家不受换秘钥影响。
+玩家输入的秘钥写日志前打码（`MenuEntryInjector.DrainOutbox`）。
 
 ### 11.4 版本列表（`MC_VER_GET`）
 
@@ -1175,8 +1185,11 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
   旧格式名单一律按正式；名单里查不到、未安装、非名单 mod 不带）。原「预览行才出的预览标签」由它取代，
   「有预览更新」的提示仍在侧栏标签与更新确认窗。
 - **侧栏行**：名字与标签包进 `.__mc-nmwrap`；标签 `preview`（琥珀，与头部状态标识同名）/ `开发`（中性灰），正式版无标记。
-- **切换确认窗**（`openStageModal`）：`release` 时——「切换到预览版」说明 + 「切换到预览」；`preview` 时——「切回正式版」 +
-  「切回正式版」。确认即发 `MC_PREVIEW_SET {on}` 并关窗，列表随新快照刷新。
+- **切换确认窗**（`openStageModal`）：`release` 且本机没记住秘钥（`self.previewKey` 不为 true）——「切换到预览版」说明 +
+  **秘钥输入框**（`renderStageModal`；空 → 行内
+  「请输入秘钥」不发消息；提交后转「验证中…」由 C# 判定，不对就在输入框下方行内提示、输入框与按钮恢复，`Enter` 等同提交；
+  成功 = 新快照到达，弹窗关闭）；`preview` 时——「切回正式版」直接确认；`release` 且已记住有效秘钥——「切换到预览版」
+  也是直接确认、不带秘钥发出。这两种都不用输秘钥。
 - **标签**（`stageTagHtml`）：`preview` 为纯琥珀字、无底框，出现位置：侧栏行贴名字；更新 / 安装确认窗的目标版本号右侧
   （另加一行 `.__mc-pv-note` 预览提示）；可用更新列表的目标版本号右侧；安装旧版本确认窗的目标版本号右侧；版本列表的
   预览版本行。凡是贴着版本号出现的地方都与版本号**按文字基线对齐**（容器 `align-items: baseline`——按盒子居中时
@@ -1187,10 +1200,12 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
 | 方向 | 位置 | 字段 | 取值 |
 |---|---|---|---|
 | C# → 面板 | 快照 | `self.preview` / `self.dev` / `mods[].stage` | `"on"`（关不输出）；`true`（否则不输出）；`"preview"` / `"dev"`（正式版不输出） |
+| | | `self.previewKey` | `true`：本机已记住有效秘钥（保存的哈希与线上一致），切到 preview 不用再输；否则不输出 |
 | | | `mods[].verStage` | 已装版本的状态：`"preview"` / `"release"`（名单里查不到、未安装不输出） |
 | | `MC_REPO_DATA` / `MC_UPDATES_READY` | `rows[].stage` | `"preview"`；否则不输出 |
 | | `MC_VER_DATA` | `versions[].stage` | 同上 |
-| 面板 → C# | outbox | `MC_PREVIEW_SET {on}` | `true` / `false`（§3.1） |
+| | `MC_PREVIEW_RESULT` | `{ok:false, reason}` | 切到 preview 的秘钥判定：`wrong`（秘钥不对）/ `none`（名单没配 `previewKeyHash`，未开放）；通过时不发，直接推新快照 |
+| 面板 → C# | outbox | `MC_PREVIEW_SET {on, key?}` | `true` / `false`；`key` 仅首次切到 preview（本机未记住秘钥）时带，已记住时不带（§11.3） |
 
 ### 11.9 发布侧与过渡期（脚本在套件仓 `suite\tools\`）
 
@@ -1205,6 +1220,9 @@ GUID 前缀 `com.local.survivallog.`、非 ModCenter 自身、非探针、不在
   届时 `publish-index.ps1` 拒绝运行（名单只由发版脚本增量维护）。过渡期的不变量：**条目的平铺字段 = 当前正式版**——
   `Upsert-SuiteVersion`（发预览）发现平铺正式版不在 `versions[]` 里时先补一行正式版再并入预览行；撤出预览
   （`Remove-SuitePreviewVersions`）把 `versions[]` 删空而条目还有平铺字段时，连 `versions` 属性一起去掉，回到纯旧格式行。
+- **预览秘钥**（整套件只有一把）：存本地 `suite\tools\secrets\preview-key.txt`（不入 git，作者发到粉丝群）；各写名单的入口
+  （`Save-Suite` / `Upsert-SuiteRow` / `publish-index.ps1`）每次顺手把它的 SHA-256 写进名单顶层 `previewKeyHash`，没有秘钥文件
+  就不写（= 预览未开放）。查看 / 换秘钥 / 立刻发布：`set-preview-key.ps1 [-Key <新秘钥> | -Gen] [-Publish] [-DryRun]`。
 
 # 附录 B — v1（历史）设计归档
 

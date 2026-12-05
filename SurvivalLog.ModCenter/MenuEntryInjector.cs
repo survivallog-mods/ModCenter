@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SurvivalLog.ModCenter;
 
@@ -66,7 +67,10 @@ internal static class MenuEntryInjector
             r =>
             {
                 if (string.IsNullOrEmpty(r) || r == "[]") return;
-                ModCenterPlugin.Log("面板消息: " + r);
+                // MC_PREVIEW_SET 带玩家输入的秘钥：写日志前打码（秘钥只是门槛，但也没必要明文留在玩家的日志里）
+                var logged = r.Contains("MC_PREVIEW_SET")
+                    ? Regex.Replace(r, @"(""key""\s*:\s*)""(?:[^""\\]|\\.)*""", @"$1""***""") : r;
+                ModCenterPlugin.Log("面板消息: " + logged);
                 ConfigBridge.EnqueueOutboxJson(r);
             });
     }

@@ -26,11 +26,15 @@ internal static class SuiteRoster
 {
     private static List<RepoClient.UpdateInfo> _raw;       // 名单原样行（null = 未就绪：无缓存且未成功拉取）
     private static List<RepoClient.UpdateInfo> _effective; // 生效行（按预览开关筛过，每个可见 mod 一行）
+    private static string _previewKeyHash;                 // 名单顶层的预览秘钥哈希（null = 作者没开放预览）
 
     private static string CachePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.json");
 
     /// <summary>名单是否就绪（读到缓存或拉取成功过；缓存由成功轮写入，正常不为空表）。</summary>
     public static bool Ready => _raw != null;
+
+    /// <summary>预览秘钥的 SHA-256（名单顶层 <c>previewKeyHash</c>，网络与缓存同源）；null = 没开放预览，任何秘钥都不对。</summary>
+    public static string PreviewKeyHash => _previewKeyHash;
 
     /// <summary>生效名单条目（未就绪 = 空表；返回内表引用，调用方只读不改）。</summary>
     public static IReadOnlyList<RepoClient.UpdateInfo> Entries =>
@@ -96,9 +100,10 @@ internal static class SuiteRoster
         try
         {
             if (!File.Exists(CachePath)) { Log("roster: 无缓存（等首轮拉取）"); return; }
-            var parsed = RepoClient.ParseCacheJson(File.ReadAllText(CachePath));
+            var parsed = RepoClient.ParseRosterJson(File.ReadAllText(CachePath));
             if (parsed == null) throw new InvalidDataException("结构不符（非对象/缺 mods 数组）");
-            _raw = parsed;
+            _raw = parsed.Mods;
+            _previewKeyHash = parsed.PreviewKeyHash;
             Rebuild();
             Log($"roster: {_effective.Count} 条（缓存）");
         }
@@ -109,6 +114,7 @@ internal static class SuiteRoster
             try { File.Move(CachePath, CachePath + ".bad"); } catch { }
             _raw = null;
             _effective = null;
+            _previewKeyHash = null;
         }
     }
 
@@ -116,9 +122,10 @@ internal static class SuiteRoster
     /// 网络检查成功后整体替换名单并重写缓存（主线程——RepoQueue 收割上下文）。
     /// 拉取失败调用方不进本口（保留旧缓存不动，spec §3 失败语义）。
     /// </summary>
-    public static void Apply(List<RepoClient.UpdateInfo> raw)
+    public static void Apply(List<RepoClient.UpdateInfo> raw, string previewKeyHash)
     {
         _raw = raw ?? new List<RepoClient.UpdateInfo>();
+        _previewKeyHash = previewKeyHash;
         Rebuild();
         Log($"roster: {_raw.Count} 条（生效 {_effective.Count} 条）");
         SaveCache();
@@ -166,8 +173,8 @@ internal static class SuiteRoster
         return rows;
     }
 
-    /// <summary>写缓存（与 suite.json 的 mods[] 同形；临时文件 + File.Move 原子替换；失败只 warn——
-    /// 内存名单不受影响，下次成功轮重写）。</summary>
+    /// <summary>写缓存（与 suite.json 同形：mods[] + 可选的顶层 previewKeyHash；临时文件 + File.Move 原子替换；
+    /// 失败只 warn——内存名单不受影响，下次成功轮重写）。</summary>
     private static void SaveCache()
     {
         var tmp = CachePath + ".tmp";
@@ -177,7 +184,10 @@ internal static class SuiteRoster
             var sb = new StringBuilder(4096);
             sb.Append("{\"mods\":[");
             AppendRows(sb, _raw);
-            sb.Append("]}");
+            sb.Append(']');
+            if (!string.IsNullOrEmpty(_previewKeyHash))
+                sb.Append(",\"previewKeyHash\":").Append(JsonW.Str(_previewKeyHash));
+            sb.Append('}');
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
             File.Move(tmp, CachePath, true); // net6 单 API 原子覆盖（无 Delete+Move 的空窗/半态窗口）
         }
