@@ -2378,7 +2378,11 @@
   /* 侧栏 ↑/⚠橙 图标 → 确认弹窗（按 guid 对照最近 MC_REPO_DATA；无数据回退 toast） */
   function openUpdModal(m) {
     var r = m ? repoRowOfGuid(m.guid) : null;
-    if (r && r.remote != null && !r.pending) openRepoModal(r);
+    /* 只在真有新版本时弹确认窗：面板整块在 clickThrough 全屏矩形内，头部版本区平态（已是最新、
+     * 无 ↑黄）也点得到——不设闸会弹出「2.5.3 → 2.5.3 / 更新到 2.5.3」的同版本更新窗（C#
+     * RepoActionable 仍会拒，但弹窗本身误导）。已是最新 → toast 说明。 */
+    if (r && r.status !== 'ok' && r.remote != null && !r.pending) openRepoModal(r);
+    else if (r && r.status === 'ok' && r.remote != null) toastRaw('\u5df2\u662f\u6700\u65b0\u7248\u672c v' + (r.local || ''), '', 'info');
     else toastRaw('\u6682\u65e0\u66f4\u65b0\u4fe1\u606f', '\u5148\u70b9\u53f3\u4e0a\u300c\u68c0\u67e5\u66f4\u65b0\u300d\u67e5\u4e00\u6b21', 'info');
   }
 
