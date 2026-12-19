@@ -133,9 +133,9 @@
    * 回执（MC_ORDER_OK/FAIL）在途防连点。ORD.src=DnD 源行 guid（拖拽会话期；T10 带出①）。
    * 任务 16：errView=错误日志视图开着；errRows=最近 MC_ERR_DATA.rows；errSel=选中行 guid；
    * errOpen={entryIdx:true}=堆栈展开态（切选/新数据清）；gameVer=MC_ERR_DATA 附带的游戏版本
-   * （复制环境头用）。 */
+   * （复制环境头用）；cfgStale=后台快照重渲被开着的 dd 下拉挡下（待下拉关闭后补渲，见 renderCfg）。 */
   var S = { host: null, root: null, side: null, cfg: null, sub: null, toastEl: null, patchBtn: null, stageEl: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
-  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null, stageWait: false, stageKey: '', stageMsg: null };
+  var ST = { snap: null, sel: null, pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null, stageWait: false, stageKey: '', stageMsg: null, cfgStale: false };
   var ORD = { src: null }; // v2 任务 9：拖拽源 guid（null=无拖拽会话；T10 带出①：改存 guid 防拖拽中键盘重排错位）
   var TH = Object.create(null); // 滑条 100ms 节流句柄表
   var uninstTimer = null;       // v2 任务 10：MC_UNINST_DATA 等待超时句柄
@@ -267,6 +267,10 @@
     /* 下方空间不足（尾部行贴近滚动容器底边）→ 向上弹出（检查轮 2026-11-08：恒在底部的
      * 尾行向下展开必被容器底边裁切） */
     + '#__mc_overlay .__mc-ovr-dd-pop.__mc-ovr-dd-up{top:auto;bottom:calc(100% + 4px);}'
+    /* 弹层滚动条深色化（同 .__mc-modal：8px 圆角 #3a4050，hover #4b5265）——否则露原生白色滚动条 */
+    + '#__mc_overlay .__mc-ovr-dd-pop::-webkit-scrollbar{width:8px;}'
+    + '#__mc_overlay .__mc-ovr-dd-pop::-webkit-scrollbar-thumb{background:#3a4050;border-radius:4px;}'
+    + '#__mc_overlay .__mc-ovr-dd-pop::-webkit-scrollbar-thumb:hover{background:#4b5265;}'
     + '#__mc_overlay .__mc-ovr-dd-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;font-size:12.5px;color:#e8e6e0;cursor:pointer;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     + '#__mc_overlay .__mc-ovr-dd-item:hover{background:rgba(232,163,61,.13);color:#e8a33d;}'
     + '#__mc_overlay .__mc-ovr-dd-cnt{color:#6b7180;font-size:11px;flex-shrink:0;}'
@@ -1152,6 +1156,11 @@
     if (!S.cfg) return;
     var pops = S.cfg.querySelectorAll('.__mc-ovr-dd-pop');
     for (var i = 0; i < pops.length; i++) { pops[i].hidden = true; pops[i].innerHTML = ''; }
+    if (ST.cfgStale) setTimeout(flushCfgStale, 0); // 稍后补渲：本次点击若随即又开下拉，补渲时会让开
+  }
+  /* 欠的右区重渲补上（见 renderCfg）：下拉全关着才补——仍开着说明用户正在用，继续等。 */
+  function flushCfgStale() {
+    if (ST.cfgStale && S.cfg && !S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden])')) renderCfg();
   }
   /* 弹层方向：dd 下方到滚动容器（S.cfg）底边空间 <300px → 向上弹（尾行恒在底部必命中） */
   function ovrDdPlace(widget) {
@@ -1626,9 +1635,15 @@
     return st ? '<span class="__mc-vwrap">' + html + st + '</span>' : html;
   }
 
-  function renderCfg() {
+  function renderCfg(keepDd) {
     if (!S.cfg) return;
     if (ST.errView) { renderErrCfg(); return; } // 任务 16：错误日志视图接管内容区（详情页同款变体）
+    /* 后台快照重渲（renderAll 传 true）时下拉开着 → 本次不重建，记账待下拉关闭后补渲
+     * （closeAllOvrDd → flushCfgStale）。整块 innerHTML 重建会销毁开着的弹层——实机别的 mod
+     * 刷 Error 日志时 C# 每 2s 推一帧快照（ConfigBridge.Pump 错误红标），展开即被折叠、
+     * 来不及选；节点搬走再装回也不行（按下与松开之间撞上重推会吞点击、打断搜索框输入法）。
+     * 导航/提交等直接 renderCfg() 不传参，照旧重建（开着的下拉随之关闭）。 */
+    if (keepDd && S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden])')) { ST.cfgStale = true; return; }
     if (!ST.snap) {
       S.cfg.innerHTML = '<div class="__mc-loading">\u6b63\u5728\u8bfb\u53d6 mod \u914d\u7f6e\u2026</div>';
       return;
@@ -1675,6 +1690,7 @@
     if (m.bagOvr) h += bagOvrHtml(m);
     h += maintHtml(m); // v3：更新/安装按钮 + 卸载入口（spec §5.3；入口不进左侧列表）
     S.cfg.innerHTML = h;
+    ST.cfgStale = false;
   }
 
   /* ================= toast（v4：居中放大 + 彩色生效标识） ================= */
@@ -3160,7 +3176,7 @@
     if (!S.root || !S.root.isConnected) return;
     if (S.sub && ST.snap && ST.snap.self) renderSub();
     renderSide();
-    renderCfg();
+    renderCfg(true); // 后台快照重渲：下拉开着则不重建、记账待关闭后补（见 renderCfg）
     renderPending(); // v2 任务 7：面板重开时按已存摘要恢复底部待生效条
     renderPatchBtn(); // v3：底部补丁碰撞按钮
   }
