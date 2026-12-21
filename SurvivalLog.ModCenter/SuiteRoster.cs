@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -12,6 +13,8 @@ namespace SurvivalLog.ModCenter;
 /// （<see cref="RepoClient.UpdateInfo.Versions"/>，每行 stage 标明 preview / release）。本类是它的客户端
 /// 驻留副本：<see cref="LoadCache"/> 启动读 BepInEx\ModCenter\suite-cache.json（上次成功拉取的落盘副本），
 /// 网络检查成功后 <see cref="Apply"/> 整体替换并重写缓存。缓存不构成第二来源，只是 COS 数据的本地副本；
+/// 指纹状态 suite-cache.state（名单 MD5 + 上次完整拉取时间）同拍落盘——<see cref="RepoClient"/> 每次检查
+/// 先比发布侧指纹 suite.ver，未变就不下载名单。
 /// 无缓存且拉取失败 → <see cref="Ready"/>=false（调用方按 spec §4 清单自报补偿降级）。
 /// 生效名单 <see cref="Entries"/>：原样行按预览开关（<see cref="PreviewChannel.Enabled"/>）逐条过
 /// <see cref="RepoClient.EffectiveOf"/>——开关关着时预览版本当不存在，全是预览版本的 mod 不显示；
@@ -27,8 +30,23 @@ internal static class SuiteRoster
     private static List<RepoClient.UpdateInfo> _raw;       // 名单原样行（null = 未就绪：无缓存且未成功拉取）
     private static List<RepoClient.UpdateInfo> _effective; // 生效行（按预览开关筛过，每个可见 mod 一行）
     private static string _previewKeyHash;                 // 名单顶层的预览秘钥哈希（null = 作者没开放预览）
+    private static string _md5;                            // 当前名单的原始字节 MD5（= 发布侧指纹 suite.ver；null = 未知，下轮必拉名单）
+    private static long _fullAt;                           // 上次完整拉取名单的 Unix 毫秒（低频全量的计时起点）
 
+    private const long FullFetchIntervalMs = 7L * 24 * 60 * 60 * 1000;
     private static string CachePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.json");
+    private static string StatePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.state");
+
+    /// <summary>当前名单的原始字节 MD5（null = 未知）。<see cref="RepoClient"/> 每次检查先拉发布侧指纹
+    /// suite.ver 与它比对，相同就不下载名单。</summary>
+    public static string RosterMd5 => _md5;
+
+    /// <summary>低频全量到期：距上次完整拉取满 7 天，或本机时钟早于上次拉取。到期的那次检查不看指纹、
+    /// 直接拉完整名单——指纹只会被「绕过发布脚本手改名单」弄坏，这一条是它的兜底。</summary>
+    public static bool FullFetchOverdue =>
+        _fullAt <= 0 || NowMs - _fullAt >= FullFetchIntervalMs || NowMs < _fullAt;
+
+    private static long NowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     /// <summary>名单是否就绪（读到缓存或拉取成功过；缓存由成功轮写入，正常不为空表）。</summary>
     public static bool Ready => _raw != null;
@@ -104,6 +122,7 @@ internal static class SuiteRoster
             if (parsed == null) throw new InvalidDataException("结构不符（非对象/缺 mods 数组）");
             _raw = parsed.Mods;
             _previewKeyHash = parsed.PreviewKeyHash;
+            LoadState();
             Rebuild();
             Log($"roster: {_effective.Count} 条（缓存）");
         }
@@ -115,20 +134,26 @@ internal static class SuiteRoster
             _raw = null;
             _effective = null;
             _previewKeyHash = null;
+            _md5 = null; // 没有名单就没有可比的指纹，下轮必拉
+            _fullAt = 0;
         }
     }
 
     /// <summary>
     /// 网络检查成功后整体替换名单并重写缓存（主线程——RepoQueue 收割上下文）。
-    /// 拉取失败调用方不进本口（保留旧缓存不动，spec §3 失败语义）。
+    /// 拉取失败 / 指纹未变的轮次调用方不进本口（spec §3 失败语义；未变轮名单没动）。
+    /// md5 = 本轮下载名单的原始字节 MD5，随缓存落盘，下轮检查用它比对发布侧指纹。
     /// </summary>
-    public static void Apply(List<RepoClient.UpdateInfo> raw, string previewKeyHash)
+    public static void Apply(List<RepoClient.UpdateInfo> raw, string previewKeyHash, string md5)
     {
         _raw = raw ?? new List<RepoClient.UpdateInfo>();
         _previewKeyHash = previewKeyHash;
+        _md5 = md5;
+        _fullAt = NowMs;
         Rebuild();
         Log($"roster: {_raw.Count} 条（生效 {_effective.Count} 条）");
         SaveCache();
+        SaveState();
     }
 
     /// <summary>预览开关切换（主线程）：名单数据不变，只按新开关重建生效行。</summary>
@@ -194,6 +219,37 @@ internal static class SuiteRoster
         catch (Exception e)
         {
             Log($"warn suite-cache.json 写入失败（内存名单不受影响）: {e.Message}");
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
+    }
+
+    /// <summary>读指纹状态（两行文本：名单 MD5、上次完整拉取的 Unix 毫秒）。缺文件 / 坏格式 = 无记录——
+    /// 下次检查必拉完整名单并重写，不影响可用性。</summary>
+    private static void LoadState()
+    {
+        try
+        {
+            var lines = File.ReadAllLines(StatePath);
+            var md5 = lines.Length > 0 ? lines[0].Trim() : null;
+            _md5 = RepoClient.IsMd5(md5) ? md5 : null;
+            _fullAt = lines.Length > 1 && long.TryParse(lines[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var at) ? at : 0;
+        }
+        catch { _md5 = null; _fullAt = 0; }
+    }
+
+    /// <summary>写指纹状态（同 <see cref="SaveCache"/>：临时文件 + File.Move 原子替换；失败只 warn——
+    /// 内存值仍在，下次检查会多下载一次名单，无其它影响）。</summary>
+    private static void SaveState()
+    {
+        var tmp = StatePath + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, (_md5 ?? "") + "\n" + _fullAt.ToString(CultureInfo.InvariantCulture) + "\n", new UTF8Encoding(false));
+            File.Move(tmp, StatePath, true);
+        }
+        catch (Exception e)
+        {
+            Log($"warn suite-cache.state 写入失败（下次检查多拉一次名单）: {e.Message}");
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
         }
     }

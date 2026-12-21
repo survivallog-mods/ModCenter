@@ -111,8 +111,10 @@ internal static class ConfigBridge
         public List<VersionInfo> Versions;        // 6（spec 2026-11-21 §6：成功=台账全集；null=失败，收割侧只 toast）
         public List<RepoRow> Rows;                // 1
         public Dictionary<string, RepoClient.UpdateInfo> Infos; // 1（repoKey → 名单行；下载链直用）
-        public List<RepoClient.UpdateInfo> Entries; // 1：本轮名单原样行（成功=新拉，成功轮 Apply；失败轮 null 不动缓存）
-        public string PreviewKeyHash;             // 1：本轮名单顶层的预览秘钥哈希（整套件一把秘钥；失败轮 null 不动）
+        public List<RepoClient.UpdateInfo> Entries; // 1：本轮名单原样行（成功=新拉，成功轮 Apply；失败轮/指纹未变轮 null 不动缓存）
+        public string PreviewKeyHash;             // 1：本轮名单顶层的预览秘钥哈希（整套件一把秘钥；失败轮/未变轮 null 不动）
+        public string Md5;                        // 1：本轮下载名单的原始字节 MD5（Apply 落指纹状态，下轮比对发布侧指纹；失败轮/未变轮 null）
+        public bool Unchanged;                    // 1：指纹一致没下载名单（按成功轮收尾，不 Apply、不续全量计时）
         public bool FetchFailed;                  // 1：suite.json 拉取失败（行=缓存名单重建，"使用上次结果"）
         public bool Manual;                       // 1：v2.2.0 手动检查轮（收割后推 MC_UPDATES_READY）；预检 false
         public string RepoKey;                    // 2/3
@@ -1355,13 +1357,15 @@ internal static class ConfigBridge
             try
             {
                 var suite = await RepoClient.FetchSuite();
-                var failed = suite.Suite == null; // CosBase 未配/网络/解析/零行（warn 已留 RepoClient）
+                // 未变轮（指纹一致，没下载名单）按成功轮收尾，只是不 Apply；失败轮才走缓存名单兜底
+                var failed = suite.Suite == null && !suite.Unchanged; // CosBase 未配/网络/解析/零行（warn 已留 RepoClient）
                 var entries = failed ? null : suite.Suite; // 失败轮不动缓存（收割侧只对成功轮 Apply）
                 // 失败兜底 = SuiteRoster 缓存名单（无缓存=空表）；行/Infos 由收割侧按当前名单重建
                 // （成功=新名单，失败=缓存名单，同一 BuildRows 纯函数）。
                 if (failed) Log("repo fetch: 失败（status=" + suite.Status + "），缓存名单 " + SuiteRoster.Entries.Count + " 行兜底");
+                else if (suite.Unchanged) Log("repo fetch: 名单未变（指纹一致，未下载）");
                 else Log("repo fetch: 名单 " + entries.Count + " 行");
-                RepoQueue.Enqueue(new RepoUi { Kind = 1, Entries = entries, PreviewKeyHash = suite.PreviewKeyHash, FetchFailed = failed, Manual = manual });
+                RepoQueue.Enqueue(new RepoUi { Kind = 1, Entries = entries, PreviewKeyHash = suite.PreviewKeyHash, Md5 = suite.Md5, FetchFailed = failed, Manual = manual, Unchanged = suite.Unchanged });
             }
             catch (Exception e) // T8 遗留修①：异常也收尾——Kind 5 回主线程复位 _repoFetching（防永久"检查中"）
             {
@@ -1681,9 +1685,10 @@ internal static class ConfigBridge
             case 1:
                 // v2.4.0：成功轮先整体替换名单缓存（Apply 落 suite-cache.json）；
                 // 失败轮（FetchFailed）传 null 不覆盖——保留旧缓存等下次成功。
-                if (!ui.FetchFailed)
+                // 指纹未变轮（Unchanged）名单没动，同样不 Apply——全量计时不该被它续上。
+                if (!ui.FetchFailed && !ui.Unchanged)
                 {
-                    SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash);
+                    SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash, ui.Md5);
                     VersionCatalog.Clear(); // 名单换新：新格式行的版本列表随之变化，台账按需重建
                 }
                 ui.Rows = RepoDecision.Build(SuiteRoster.BuildRows(SuiteRoster.Entries, RepoDecision.CaptureLocalVersions()));

@@ -11,8 +11,8 @@ namespace SurvivalLog.ModCenter;
 
 /// <summary>
 /// 网络层更新源客户端（v2 生命周期任务 5）：更新源契约 = 拆仓设计 §6/§7（已冻结）。
-/// v2.4.0 套件名单单源（COS-only）：检查唯一入口 = <see cref="FetchSuite"/>——1 次直拉
-/// 腾讯云 COS 公有读桶根 suite.json（cfg <see cref="CosBase"/>，Network.CosBase）→ 解析
+/// v2.4.0 套件名单单源（COS-only）：检查唯一入口 = <see cref="FetchSuite"/>——1 次拉取
+/// COS 桶根 suite.json（经 CDN 加速域名，cfg <see cref="CosBase"/>，Network.CosBase）→ 解析
 /// N 行 <see cref="UpdateInfo"/>（五字段 + assetUrl + 可选名单字段 guid/display/summary/dll；
 /// 发布侧 = 套件根 publish-index.ps1 聚合脚本）；行内 AssetUrl 统一重写为桶内 zip 直连，
 /// 下载走 <see cref="DownloadAsset"/>。逐仓 GitHub 补查（FetchLatest/FetchLatestEx，含 403
@@ -119,9 +119,11 @@ public static class RepoClient
     /// 调用方失败语义：按 <see cref="SuiteRoster"/> 缓存名单兜底（无缓存=空表）。</summary>
     public sealed class SuiteResult
     {
-        public List<UpdateInfo> Suite; // 解析成功的行；null = 名单不可用
-        public int Status;             // 200=拿到（≥1 行）；0=其余失败（CosBase 未配/网络/解析/零行）
+        public List<UpdateInfo> Suite; // 解析成功的行；null = 名单不可用（Status=0 失败）或本轮指纹未变没下载（Unchanged）
+        public int Status;             // 200=拿到（≥1 行）或指纹未变；0=其余失败（CosBase 未配/网络/解析/零行）
         public string PreviewKeyHash;  // 顶层 previewKeyHash（预览秘钥的 SHA-256；缺省 null = 预览未开放）
+        public bool Unchanged;         // true = 指纹未变，本轮没下载名单（Suite/Md5 为 null）：调用方按成功轮收尾，不 Apply
+        public string Md5;             // 本轮下载名单的原始字节 MD5（小写十六进制）；Apply 落 state，供下轮指纹比对
     }
 
     /// <summary>名单文件解析结果（桶根 suite.json 与本地缓存同形）：Mods = 条目原样行；
@@ -133,19 +135,22 @@ public static class RepoClient
         public string PreviewKeyHash;
     }
 
-    /// <summary>聚合检查（v2.4.0 COS-only）：GET 桶根 suite.json（<b>1 次直拉</b>，无 API 消耗）
-    /// → 解析 N 行 UpdateInfo（契约与 update.json 五字段同构 + assetUrl + 可选名单字段；
-    /// 发布侧 = 各仓发版脚本经 sync-cos.ps1 增量维护）。任何失败（CosBase 未配置/网络/JSON 坏/
-    /// 解析不符/零行）→ Status=0、Suite=null，调用方按名单缓存兜底或空表降级。
-    /// 类内零重试（同款纪律）。</summary>
-    public static async Task<SuiteResult> FetchSuite()
+    /// <summary>聚合检查（v2.4.0 COS-only）：GET 桶根 suite.json（无 API 消耗）→ 解析 N 行 UpdateInfo
+    /// （契约与 update.json 五字段同构 + assetUrl + 可选名单字段；发布侧 = 各仓发版脚本经 sync-cos.ps1
+    /// 增量维护，名单与指纹 suite.ver 由同一个发布函数同步写出）。任何失败（CosBase 未配置/网络/JSON 坏/
+    /// 解析不符/零行）→ Status=0、Suite=null，调用方按名单缓存兜底或空表降级。类内零重试（同款纪律）。
+    /// 指纹先导：本地已有名单时先拉 suite.ver（几十字节 = 名单原始字节的 MD5），与本地名单的 MD5 相同
+    /// 就不下载名单，返回 Unchanged；指纹拉不到 / 格式不对 / 与本地不同，或该做低频全量了，才下载名单。
+    /// forceFull=true（自诊断探针）跳过指纹、必拉名单。</summary>
+    public static async Task<SuiteResult> FetchSuite(bool forceFull = false)
     {
         try
         {
-            var json = await GetString(CosBase + "/suite.json", CheckTimeoutMs);
-            var parsed = ParseRosterJson(json);
+            if (!forceFull && await SuiteStampUnchanged()) return new SuiteResult { Status = 200, Unchanged = true };
+            var bytes = await GetBytes(CosBase + "/suite.json", CheckTimeoutMs);
+            var parsed = ParseRosterJson(Encoding.UTF8.GetString(bytes));
             if (parsed != null && parsed.Mods.Count > 0)
-                return new SuiteResult { Suite = parsed.Mods, PreviewKeyHash = parsed.PreviewKeyHash, Status = 200 };
+                return new SuiteResult { Suite = parsed.Mods, PreviewKeyHash = parsed.PreviewKeyHash, Status = 200, Md5 = Md5Hex(bytes) };
             ModCenterPlugin.Log("warn fetch suite 解析不符（零行/结构坏）");
         }
         catch (Exception e)
@@ -153,6 +158,32 @@ public static class RepoClient
             ModCenterPlugin.Log($"warn fetch suite 失败: {e.GetType().Name} {e.Message}");
         }
         return new SuiteResult { Status = 0 };
+    }
+
+    /// <summary>指纹比对：本地没有名单、或已到低频全量（<see cref="SuiteRoster.FullFetchOverdue"/>）→ false。
+    /// 指纹拉不到或不是 32 位十六进制 → false 并留一行日志（退回下载名单，不影响可用性）。</summary>
+    private static async Task<bool> SuiteStampUnchanged()
+    {
+        var known = SuiteRoster.RosterMd5;
+        if (known == null || SuiteRoster.FullFetchOverdue) return false;
+        string stamp;
+        try { stamp = (await GetString(CosBase + "/suite.ver", CheckTimeoutMs)).Trim(); }
+        catch (Exception e) { ModCenterPlugin.Log($"suite.ver 拉取失败，改拉完整名单: {e.GetType().Name}"); return false; }
+        if (!IsMd5(stamp)) { ModCenterPlugin.Log("warn suite.ver 格式不符，改拉完整名单"); return false; }
+        return string.Equals(stamp, known, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Md5Hex(byte[] bytes)
+    {
+        using var md5 = System.Security.Cryptography.MD5.Create();
+        return Convert.ToHexString(md5.ComputeHash(bytes)).ToLowerInvariant();
+    }
+
+    internal static bool IsMd5(string s)
+    {
+        if (s == null || s.Length != 32) return false;
+        foreach (var c in s) if (!Uri.IsHexDigit(c)) return false;
+        return true;
     }
 
     /// <summary>桶内 zip 直连 URL（v2.4.0）：&lt;CosBase&gt;/mods/&lt;repoKey&gt;/&lt;asset&gt;。
@@ -419,7 +450,11 @@ public static class RepoClient
 
     /// <summary>GET 文本（UA 已在客户端默认头）。非 2xx 抛 HttpRequestException 由调用方
     /// catch（404=桶无该文件/配置错，超时=TaskCanceledException）。</summary>
-    private static async Task<string> GetString(string url, int timeoutMs)
+    private static async Task<string> GetString(string url, int timeoutMs) =>
+        Encoding.UTF8.GetString(await GetBytes(url, timeoutMs));
+
+    /// <summary>GET 原始字节（异常语义同 <see cref="GetString"/>）。</summary>
+    private static async Task<byte[]> GetBytes(string url, int timeoutMs)
     {
         using var cts = new CancellationTokenSource(timeoutMs);
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -430,7 +465,7 @@ public static class RepoClient
         // charset）的中文 notes 全变 ï¼ˆ 式 mojibake（静态 UI 中文不受影响，v2.2.0 前拉取的
         // 五字段全 ASCII 故未暴露）。JSON 规范即 UTF-8：按字节读+强制 UTF-8 解码，无视响应头。
         var bytes = await resp.Content.ReadAsByteArrayAsync(cts.Token);
-        return Encoding.UTF8.GetString(bytes);
+        return bytes;
     }
 
     private static async Task<(int Status, string Body)> GetStringStatus(string url, int timeoutMs)

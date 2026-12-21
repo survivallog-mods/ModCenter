@@ -54,6 +54,8 @@ public sealed class ModCenterPlugin : BasePlugin
     internal static ConfigEntry<string> NetworkCosBase;            // v2.1.0：COS 主源基址（空=仅 GitHub）
     internal static ConfigEntry<int> NetworkCheckTimeoutMs;    // 默认 5000
     internal static ConfigEntry<int> NetworkDownloadTimeoutMs; // 默认 60000
+    /// <summary>更新源基址默认值（CDN 加速域名）；MigrateCosBase 把旧源站域名迁到这里。</summary>
+    private const string CdnCosBase = "https://static.nightmods.cn";
 
     // v2 任务 5：网络自诊断探针开关（默认关，仿 Debug.Probe）。true 时启动 10s 后对
     // RobotSpeed 跑一轮名单拉取+下载+MD5+清理（后台 Task，Ticker 主线程收割），
@@ -95,10 +97,13 @@ public sealed class ModCenterPlugin : BasePlugin
             "检查更新（拉取 suite.json 名单）的单次超时，毫秒。超时即判失败降级，不重试。");
         // v2.1.0：COS 主源（国内直连、无匿名限额）；v2.4.0 起检查/下载唯一源（桶根 suite.json 名单 + 桶内 zip）。
         // 玩家一般不用动；将来桶迁移/换 CDN 域名只改这里不改代码。留空 = 无更新源（检查失败按缓存名单降级）。
+        // 默认已是 CDN 加速域名（源站开回源鉴权后匿名读 403）；存量玩家 cfg 里落盘的旧源站域名由
+        // MigrateCosBase 启动时迁走。
         NetworkCosBase = Config.Bind("Network", "CosBase",
-            "https://survival-log-1302318873.cos.ap-shanghai.myqcloud.com",
-            "更新源 COS 基址。检查更新（桶根 suite.json 名单）与下载 zip 都走这里，\n" +
-            "拉取失败时用上次结果。形如 'https://<bucket>.cos.<region>.myqcloud.com'；换 CDN 域名时改这里。");
+            CdnCosBase,
+            "更新源基址（CDN 加速域名）。检查更新（桶根 suite.json 名单）与下载 zip 都走这里，\n" +
+            "拉取失败时用上次结果。留空 = 无更新源（检查失败按缓存名单降级）。");
+        MigrateCosBase();
         NetworkDownloadTimeoutMs = Config.Bind("Network", "DownloadTimeoutMs", 60000,
             "下载 zip 资产的超时，毫秒。超时即失败降级（半成品 .part 会被清理），不重试。");
         PreviewEnabled = Config.Bind("Preview", "Enabled", false,
@@ -155,6 +160,23 @@ public sealed class ModCenterPlugin : BasePlugin
         Trace($"loaded v{Version}（配置桥：Meta 九表+快照/写/消息协议/Save 防抖；面板 UI 待任务 7）"
               + (ShellMissing ? " | WARN 启动清理组件缺失 MCShell.dll" : ""));
         SurvivalLog.ModShared.WelcomeTip.Install(Logger);
+    }
+
+    /// <summary>
+    /// 更新源基址迁移：源站已开回源鉴权（匿名读 403），存量玩家 cfg 里落盘的旧源站域名会让检查更新失败，
+    /// 而拉不到名单就发现不了新版本、无法自愈。值仍是旧默认域名（玩家没手动改过）→ 换成当前默认值
+    /// （SaveOnConfigSet 默认开，赋值即落盘）；玩家自定义过的不动。
+    /// </summary>
+    private static void MigrateCosBase()
+    {
+        const string legacyOrigin = "https://survival-log-1302318873.cos.ap-shanghai.myqcloud.com";
+        try
+        {
+            if (!string.Equals((NetworkCosBase.Value ?? "").Trim().TrimEnd('/'), legacyOrigin, StringComparison.OrdinalIgnoreCase)) return;
+            NetworkCosBase.Value = CdnCosBase;
+            Log("CosBase：旧源站域名已迁到 CDN 域名并写回 cfg");
+        }
+        catch (Exception e) { Log("warn CosBase 迁移未写回 cfg（本次运行仍用 CDN 域名）: " + e.Message); }
     }
 
     /// <summary>
@@ -563,8 +585,8 @@ internal static class NetProbe
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            // ① fetch：suite.json 1 次直拉 → 取 RobotSpeed 名单行（失败=null 秒级返回，不抛）
-            var suite = await RepoClient.FetchSuite();
+            // ① fetch：suite.json 1 次直拉（探针强制全量，不走指纹） → 取 RobotSpeed 名单行（失败=null 秒级返回，不抛）
+            var suite = await RepoClient.FetchSuite(true); // forceFull：探针要看真实的名单拉取，不走指纹
             var info = suite.Suite?.Find(i => string.Equals(i.Mod, TargetRepo, StringComparison.OrdinalIgnoreCase));
             if (info != null) info = RepoClient.EffectiveOf(info, PreviewChannel.Enabled); // v2.5.0：名单原样行 → 生效行
             var fetchMs = watch.ElapsedMilliseconds;
@@ -668,7 +690,7 @@ internal static class RepoProbe
             // ---- fetch 轮（suite.json 1 次直拉，按 Mod 回填名单行）----
             var fetchFail = 0;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var suite = await RepoClient.FetchSuite();
+            var suite = await RepoClient.FetchSuite(true); // forceFull：探针要看真实的名单拉取，不走指纹
             if (suite.Suite == null)
             {
                 fetchFail = _rows.Count;
