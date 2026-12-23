@@ -13,7 +13,8 @@ namespace SurvivalLog.ModCenter;
 /// - **marker**：ModCenter 自身 cfg `[DisabledTp]` 节，key = plugins 目录下 dll 相对名
 ///   （如 <c>BetterTrade.dll</c>——dll 被禁用后插件不在链上，GUID 无从解析，故按文件名记账；
 ///   T6/T14 时代按 GUID 的 `[Disabled]` 名单随之退役，残留孤儿行见任务 16 报告清理记录）。
-///   value=true 表示停用意图；懒 Bind 幂等，BepInEx Save 只写现役 Bind 项。
+///   value=true 表示停用意图；懒 Bind 幂等，BepInEx Save 只写现役 Bind 项。**一次性待办**：清理器改名
+///   完成后由 ScanOnLoad 清除该键，之后是否停用只看 .disabled 文件（面板停用行 / 套件行"已停用"）。
 /// - **执行点=启动清理器（T4）**：v1 的"退出时分离进程改名"机械整体退役（OnQuit/
 ///   SpawnDisableBatch/SpawnReverse/强杀残留补拉/残留 toast 全删；通用分离进程启动器迁
 ///   <see cref="RestartHelper"/> 供 T10/T13 复用）。引导壳 MCShell 在 patcher 阶段（先于插件加载，
@@ -110,8 +111,8 @@ internal static class DllDisabler
     }
 
     /// <summary>Load 时对照（ModCenterPlugin.Load 末尾调）：cfg [DisabledTp] true 项 × plugins 目录。
-    /// v2 语义（T4）：改名执行在启动清理器——正常路径此处 dll 均已改名（.disabled 在场，仅预 Bind
-    /// 保 marker 不被 BepInEx Save 丢键）；marker=true 但 dll 仍在场 = 清理器异常没跑 → 登记
+    /// v2 语义（T4）：改名执行在启动清理器——正常路径此处 dll 均已改名（.disabled 在场 → 清掉 marker：
+    /// 一次性待办已执行）；marker=true 但 dll 仍在场 = 清理器异常没跑 → 登记
     /// Residue 供 Tier 2 软停重放（插件本会话仍在链上），不再补拉改名、无残留 toast。</summary>
     internal static void ScanOnLoad()
     {
@@ -123,8 +124,12 @@ internal static class DllDisabler
                 var disabled = dll + Suffix;
                 if (File.Exists(disabled))
                 {
-                    Marker(dllRel); // 预 Bind：缺席行/再启用路由就绪（BepInEx Save 只写已 Bind 键）
-                    Log($"dll禁用 scan: {dllRel} 已停用（.disabled 在场）——面板将显示停用行");
+                    if (File.Exists(dll))
+                    {
+                        Marker(dllRel); // 预 Bind：dll 与 .disabled 并存 = 清理器没处理成，留标记下次启动重试
+                        Log($"dll禁用 scan: {dllRel} dll 与 .disabled 并存（启动清理器未处理？）——停用标记保留待下次启动");
+                    }
+                    else ForgetMarker(dllRel); // 改名已完成：一次性待办，撕掉
                 }
                 else if (File.Exists(dll))
                 {
@@ -140,6 +145,24 @@ internal static class DllDisabler
             }
         }
         catch (Exception e) { Log("warn dll禁用 scan 异常: " + e.Message); }
+    }
+
+    /// <summary>停用标记是一次性待办：清理器已把 dll 改名（.disabled 在场、裸 dll 不在场）后清掉该键。
+    /// 留着的话，玩家之后重新装上/手动放回的 dll 每次启动都会被旧标记再次停用（物品一格「反复被卸载」的根）。
+    /// 之后"是否停用"只看 .disabled 文件（面板停用行 / 套件行"已停用"）。</summary>
+    private static void ForgetMarker(string dllRel)
+    {
+        var self = ModCenterPlugin.Instance;
+        if (self == null) return;
+        try
+        {
+            var mk = Marker(dllRel); // Bind 认领 cfg 里的现役键后移除（不留意图）
+            if (mk != null) self.Config.Remove(mk.Definition);
+            MarkDirtySelf();
+            ConfigBridge.FlushDirty();
+            Log($"dll禁用 scan: {dllRel} 已停用（.disabled 在场）——停用标记已清除，面板显示停用状态");
+        }
+        catch (Exception e) { Log("warn 停用标记清除异常: " + e.Message); }
     }
 
     /// <summary>残留软停重放（Ticker 首帧调——此时 Chainloader 全部插件已就绪）：Tier 2 者重申 OnEnabledChanged(false)。
@@ -162,9 +185,11 @@ internal static class DllDisabler
         }
     }
 
-    /// <summary>plugins 目录 .disabled 扫描（快照缺席行源；第一方 SurvivalLog.* 不进第三方组）。
+    /// <summary>plugins 目录 .disabled 扫描（快照停用行源）。
     /// **递归**（评审 P2：BepInEx 递归加载 plugins 子目录，禁用后的 <c>Pack\Mod.dll.disabled</c>
-    /// 在子目录——非递归扫不到→缺席行永远不出现）；返回 plugins 相对名（与 marker/启用路径拼接同源）。</summary>
+    /// 在子目录——非递归扫不到→缺席行永远不出现）；返回 plugins 相对名（与 marker/启用路径拼接同源）。
+    /// 套件 dll（SurvivalLog.*）同样列入：原先排除它，套件 mod 被停用后从面板彻底消失、既不能再启用
+    /// 也无法卸载。裸 dll 同时在场时跳过——该插件已加载另有行，.disabled 只是重装留下的旧副本。</summary>
     internal static List<string> AbsentDisabled()
     {
         var list = new List<string>();
@@ -176,13 +201,14 @@ internal static class DllDisabler
                 var name = Path.GetFileName(f);
                 if (!name.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)) continue;
                 var dllRel = name.Substring(0, name.Length - Suffix.Length);
-                if (!dllRel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                    || dllRel.StartsWith("SurvivalLog.", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!dllRel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
                 var rel = f.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                     ? f.Substring(root.Length + 1) : name; // 相对名（子目录含路径，与 DllRelOf 同源）
                 if (!rel.EndsWith(Suffix, StringComparison.OrdinalIgnoreCase)) continue;
                 rel = rel.Substring(0, rel.Length - Suffix.Length); // 剥 .disabled——marker/再启用路由用 dll 原名
-                if (IsSafeRelName(rel)) list.Add(rel);
+                if (!IsSafeRelName(rel)) continue;
+                if (File.Exists(Path.Combine(root, rel))) continue; // 裸 dll 在场：已加载另有行，不重复列停用行
+                list.Add(rel);
             }
         }
         catch (Exception e) { Log("warn .disabled 扫描异常: " + e.Message); }

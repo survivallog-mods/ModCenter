@@ -191,11 +191,17 @@ internal static class ConfigBridge
             if (cfg == null && SuiteRoster.TryGetByGuid(orig.Guid, out var rosterHit))
             {
                 mm = orig; // ics 公共段沿用 orig.Guid
+                // 插件不在链上时按 dll 文件分三种（文件在就不是"未安装"，不给安装入口）：
+                // 已改名 .disabled = 已停用（启用/卸载）；dll 在场 = 待重启加载或加载失败；都不在 = 未安装
+                var fstate = RosterDllState(rosterHit);
                 mi = new ModInfo
                 {
                     Guid = orig.Guid, Name = SuiteRoster.DisplayOf(rosterHit), En = rosterHit.Mod,
                     Desc = rosterHit.Summary ?? "",
-                    Enabled = false, Missing = true, // Ver=null（PluginVerOf 对缺席插件本就 null）
+                    Enabled = fstate == 2,
+                    Missing = fstate == 0, // Ver=null（PluginVerOf 对缺席插件本就 null）
+                    Disabled = fstate == 1 ? true : null,
+                    Standby = fstate == 2 ? true : null,
                 };
             }
             else
@@ -373,11 +379,33 @@ internal static class ConfigBridge
                 PushPendingSummary();
                 return;
             }
+            // 正式版下被预览开关隐藏的预览版套件 mod：停用行只给卸载——启用会让预览版 mod 跑在正式版下
+            if (enabled && System.IO.File.Exists(Path.Combine(Paths.PluginPath, guidOrName + ".disabled"))
+                && SuiteRoster.TryGetByDll(guidOrName, out var hidden) && SuiteRoster.IsHidden(hidden))
+            {
+                Log("toggle 拒绝：预览版套件 mod 在正式版下不启用 " + guidOrName);
+                McToast(SuiteRoster.DisplayOf(hidden) + " 是预览版 mod", "info", "切到预览版后才能启用");
+                return;
+            }
             if (DllDisabler.TrySetAbsent(guidOrName, enabled)) return; // 任务 16：缺席行（dll 已禁用）启用路由
             Log("toggle 拒绝：未知插件 " + guidOrName); return;
         }
         var cfg = CfgOf(mm.Guid);
-        if (cfg == null) { Log("toggle 拒绝：" + mm.En + " 不在链上（dll 缺失？）"); return; }
+        if (cfg == null)
+        {
+            // 套件行"已停用"（dll 已改名 .disabled、未加载）：启用 = 反向改名，下次启动加载；其余不在链上的形态照旧拒绝
+            if (enabled && SuiteRoster.TryGetByGuid(mm.Guid, out var re))
+            {
+                var dn = DllNameOf(SuiteRoster.DllOf(re));
+                if (System.IO.File.Exists(Path.Combine(Paths.PluginPath, dn + ".disabled")))
+                {
+                    DllDisabler.Enable(dn);
+                    Log($"toggle {mm.En} → 启用（已停用的 dll 反向改名，下次启动加载）");
+                    return;
+                }
+            }
+            Log("toggle 拒绝：" + mm.En + " 不在链上（dll 缺失？）"); return;
+        }
         var en = Entry(cfg, mm.EnabledSection, mm.EnabledKey);
         if (en == null)
         { Log($"toggle 拒绝：{mm.En} 无 {mm.EnabledSection}.{mm.EnabledKey} entry（旧版 dll？）"); return; }
@@ -566,11 +594,29 @@ internal static class ConfigBridge
             }
             catch (Exception e) { Log("warn tp 构建跳过 " + (info?.Metadata?.GUID ?? "?") + ": " + e.Message); }
         }
-        // 任务 16：dll 已禁用（.disabled 在场）→ 未加载 → 链上枚举不可见；补缺席行供玩家重新启用
+        // 任务 16：dll 已禁用（.disabled 在场）→ 未加载 → 链上枚举不可见；补停用行供玩家重新启用/卸载
         foreach (var dllRel in DllDisabler.AbsentDisabled())
         {
             var nm = dllRel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
                 ? dllRel.Substring(0, dllRel.Length - 4) : dllRel;
+            // 套件 mod 的 .disabled：名单生效行在场时套件列表那一行按文件状态显示"已停用"，这里不重复；
+            // 被预览开关隐藏的纯预览版（正式版下）→ 这里补停用行，带中文名与 preview 标记，只给卸载
+            if (SuiteRoster.TryGetByDll(dllRel, out var re))
+            {
+                if (SuiteRoster.TryGetByGuid(SuiteRoster.GuidOf(re), out _)) continue;
+                snap.Tp.Add(new ModInfo
+                {
+                    Guid = dllRel, // 未加载无 GUID，用 dll 相对名作路由键（DllDisabler.TrySetAbsent 消费）
+                    Name = SuiteRoster.DisplayOf(re),
+                    En = re.Mod,
+                    Enabled = false,
+                    Absent = true,
+                    NoEnable = true, // 正式版下启用会让预览版 mod 跑起来——切到预览版后再启用
+                    Stage = RepoClient.StagePreview,
+                    Desc = "预览版套件 mod：已停用（当前未加载）。正式版下不能启用：切到预览版后可启用，或在此卸载。",
+                });
+                continue;
+            }
             snap.Tp.Add(new ModInfo
             {
                 Guid = dllRel, // 未加载无 GUID，用 dll 相对名作路由键（DllDisabler.TrySetAbsent 消费）
@@ -786,6 +832,24 @@ internal static class ConfigBridge
         catch { }
         CfgCache[guid] = c;
         return c;
+    }
+
+    /// <summary>名单行 dll 的文件状态（插件不在链上时判定用）：0=不在场（未安装）/ 1=已改名 .disabled（已停用）/
+    /// 2=dll 在场（点了启用待重启，或没加载成功）。两者并存按已停用（清理器会留新去旧）。</summary>
+    private static int RosterDllState(RepoClient.UpdateInfo e)
+    {
+        var p = Path.Combine(Paths.PluginPath, DllNameOf(SuiteRoster.DllOf(e)));
+        if (System.IO.File.Exists(p + ".disabled")) return 1;
+        return System.IO.File.Exists(p) ? 2 : 0;
+    }
+
+    /// <summary>名单 dll 路径（BepInEx 根相对，如 plugins/SurvivalLog.X.dll）→ plugins 相对名
+    /// （DllDisabler 路由口径：去 plugins\ 前缀、'/'→'\'；无该前缀时退化为文件名）。</summary>
+    private static string DllNameOf(string dllRootRel)
+    {
+        var n = (dllRootRel ?? "").Replace('/', '\\');
+        var i = n.IndexOf("plugins\\", StringComparison.OrdinalIgnoreCase);
+        return i >= 0 ? n.Substring(i + "plugins\\".Length) : Path.GetFileName(n);
     }
 
     internal static ConfigEntryBase Entry(ConfigFile cfg, string section, string key)
@@ -1380,7 +1444,7 @@ internal static class ConfigBridge
     /// 切到 preview 要过秘钥门槛（整套件一把秘钥）：带了秘钥看秘钥，没带看本机记住的哈希（首次通过后保存在 cfg）；
     /// 过不了就只回 <c>MC_PREVIEW_RESULT {ok:false, reason}</c>（wrong = 秘钥不对；none = 名单里没配哈希，作者没开放
     /// 预览），不切换、不 toast。带秘钥通过 = 首次输入，记住它的哈希，之后切换不再问（线上哈希变了才需要重输）。
-    /// 切回 release 不用秘钥。</summary>
+    /// 切回 release 不用秘钥；但还装着预览版本的 mod 时拒绝（<c>reason:"previewInstalled"</c> + <c>mods[]</c>）。</summary>
     private static void HandlePreviewSet(bool on, string key)
     {
         if (on && !PreviewChannel.Enabled && !PreviewChannel.KeyOk(key))
@@ -1395,6 +1459,25 @@ internal static class ConfigBridge
             PushRender(BuildSnapshot().ToJson()); // 已是目标状态：仍回一帧快照，面板的「切换中」等待以此结束
             return;
         }
+        if (!on)
+        {
+            // 切回正式版前：还装着预览版本的 mod 必须先处理掉（装回正式版或卸载），否则拒绝——纯预览版 mod
+            // 留在正式版下会从套件列表消失、落进第三方分组。只看已加载插件（版本取自插件自身），
+            // 不看待生效的安装/卸载：卸载后重启一次文件真删掉了自然能切。
+            var installed = PreviewModsInstalled();
+            if (installed.Count > 0)
+            {
+                var ev = new StringBuilder(256);
+                ev.Append("{\"type\":\"MC_PREVIEW_RESULT\",\"ok\":false,\"reason\":\"previewInstalled\",\"mods\":[");
+                for (var i = 0; i < installed.Count; i++)
+                {
+                    if (i > 0) ev.Append(',');
+                    ev.Append(JsonW.Str(installed[i]));
+                }
+                PushEvent(ev.Append("]}").ToString());
+                return;
+            }
+        }
         PreviewChannel.Set(on);
         VersionCatalog.Clear();
         SuiteRoster.SetPreview(on);
@@ -1403,6 +1486,22 @@ internal static class ConfigBridge
             on ? "列表里带 preview 标记的是预览版" : "列表只显示正式版");
         PushRender(BuildSnapshot().ToJson());
         PushRepoData();
+    }
+
+    /// <summary>当前已加载、且已装版本在名单里标为预览版的 mod（"名字 vX.Y.Z"）——切回正式版前必须清空。
+    /// 版本取自插件自身，阶段查名单原样行（<see cref="SuiteRoster.TryGetStage"/>，名单里查不到的版本不算）。</summary>
+    private static List<string> PreviewModsInstalled()
+    {
+        var list = new List<string>();
+        var local = RepoDecision.CaptureLocalVersions();
+        foreach (var e in SuiteRoster.Entries)
+        {
+            var guid = SuiteRoster.GuidOf(e);
+            if (!local.TryGetValue(guid, out var ver)) continue;
+            if (!SuiteRoster.TryGetStage(guid, ver, out var stage) || stage != RepoClient.StagePreview) continue;
+            list.Add(SuiteRoster.DisplayOf(e) + " v" + ver);
+        }
+        return list;
     }
 
     /// <summary>按当前生效名单重建仓库行与信息表（名单变化/预览开关切换后调用，主线程）。</summary>
@@ -2149,13 +2248,32 @@ internal static class ConfigBridge
             return u;
         }
 
+        // ③' 套件行"已停用"（dll 已改名 .disabled、未加载）：名单行给出 dll 名与中文名，按缺席形态卸载
+        if (mm != null && SuiteRoster.TryGetByGuid(mm.Guid, out var re))
+        {
+            var dn = DllNameOf(SuiteRoster.DllOf(re));
+            if (System.IO.File.Exists(Path.Combine(Paths.PluginPath, dn + ".disabled")))
+                return new UninstInfo
+                {
+                    Name = mm.Name,
+                    DllBaseRel = dn,
+                    DisabledTwin = true, // dll 现名即 .disabled
+                    CfgRel = null,
+                    Loaded = false,
+                    Absent = true,
+                    Note = "该 mod 已停用（dll 未加载），其 cfg（如有）不随本次卸载删除——如不需要请自行删除 "
+                           + @"BepInEx\config 下对应 <GUID>.cfg。",
+                };
+        }
+
         // ④ 缺席行（dll 已禁用未加载；guid = dll 相对名）
         foreach (var rel in DllDisabler.AbsentDisabled())
             if (string.Equals(rel, guid, StringComparison.OrdinalIgnoreCase))
                 return new UninstInfo
                 {
-                    Name = rel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                        ? rel.Substring(0, rel.Length - 4) : rel,
+                    Name = SuiteRoster.TryGetByDll(rel, out var re4) // 套件 mod 用名单中文名（与列表停用行一致）
+                        ? SuiteRoster.DisplayOf(re4)
+                        : rel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? rel.Substring(0, rel.Length - 4) : rel,
                     DllBaseRel = rel,
                     DisabledTwin = true, // 缺席行本义：dll 现名即 .disabled
                     CfgRel = null,

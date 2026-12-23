@@ -81,6 +81,9 @@ public sealed class ModInfo
     public bool? Soft;   // 第三方软停能力（任务 16）：Tier 2 约定在场或清单 softDisable→true（套件 null 不输出）
     public bool? Absent; // 第三方缺席行（任务 16）：dll 已禁用未加载（面板补行供再启用；套件 null 不输出）
     public bool Missing; // 套件行 cfg==null（dll 不在场=已卸载/未安装）——面板呈现"未安装/去仓库安装"态（终审必修 7）
+    public bool? Disabled; // dll 已改名 .disabled、未加载：套件行"已停用"（启用/卸载，不给安装）；null 不输出
+    public bool? Standby; // 套件行 dll 在场但未加载（点了启用待重启/加载失败）——不是"未安装"；null 不输出
+    public bool? NoEnable; // 停用行不给启用（正式版下被预览开关隐藏的预览版套件 mod）：只给卸载；null 不输出
     public int? Tier;    // 第三方接入档（任务 15）：null/省略 = Tier 0 通用页；1 = 清单定制页（fixture/面板判别）
     public bool? NoToggle; // mcSpec 2（spec 2026-11-15 §1）：清单 enabled:"none" 无总开关——面板行开关锁定态；null/省略不输出
     public string UsageJson; // mcSpec 2：使用说明预序列化 JSON（形状 {"i":..,"secs":[{"h":..,"ls":[..]}]}，JsonW.UsageJsonOf 构造）；null 不输出（panel USAGE 表兜底过渡，阶段 3 退役）
@@ -104,6 +107,9 @@ public sealed class ModInfo
         if (Absent == true) sb.Append(",\"absent\":true");   // 任务 16：dll 已禁用缺席行（仅第三方输出）
         if (NoToggle == true) sb.Append(",\"noToggle\":true"); // mcSpec 2：无总开关（面板锁定行开关）
         if (Missing) sb.Append(",\"missing\":true");         // 终审必修 7：套件行 dll 不在场（未安装态）
+        if (Disabled == true) sb.Append(",\"disabled\":true"); // dll 已改名 .disabled（已停用：启用/卸载）
+        if (Standby == true) sb.Append(",\"standby\":true");   // dll 在场未加载（待重启加载）
+        if (NoEnable == true) sb.Append(",\"noEnable\":true"); // 停用行不给启用（正式版下的预览版套件 mod）
         if (Tier != null) sb.Append(",\"tier\":").Append(Tier.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         sb.Append(",\"groups\":[");
         for (var i = 0; i < Groups.Count; i++)

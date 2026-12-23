@@ -96,6 +96,23 @@ internal static class SuiteRoster
         return false;
     }
 
+    /// <summary>按 dll 文件名查名单原样行（停用行 guid=dll 相对名 → 套件 mod 的中文名/预览状态用）：
+    /// 只比文件名（OrdinalIgnoreCase），查全部原样行——不受预览开关影响。名单未就绪 = false。</summary>
+    public static bool TryGetByDll(string dllRel, out RepoClient.UpdateInfo e)
+    {
+        e = null;
+        if (_raw == null || string.IsNullOrEmpty(dllRel)) return false;
+        var name = Path.GetFileName(dllRel.Replace('/', '\\'));
+        foreach (var r in _raw)
+            if (string.Equals(Path.GetFileName(DllOf(r).Replace('/', '\\')), name, StringComparison.OrdinalIgnoreCase))
+            { e = r; return true; }
+        return false;
+    }
+
+    /// <summary>该原样行在当前预览开关下是否被隐藏（= 纯预览版且开关关着：没有任何正式版本可见）。</summary>
+    public static bool IsHidden(RepoClient.UpdateInfo e) =>
+        e != null && RepoClient.EffectiveOf(e, PreviewChannel.Enabled) == null;
+
     /// <summary>条目 GUID：显式 <c>guid</c> 字段优先，缺省回退命名约定 com.local.survivallog.&lt;小写仓键&gt;。</summary>
     public static string GuidOf(RepoClient.UpdateInfo e) =>
         string.IsNullOrEmpty(e.Guid) ? "com.local.survivallog." + e.Mod.ToLowerInvariant() : e.Guid;

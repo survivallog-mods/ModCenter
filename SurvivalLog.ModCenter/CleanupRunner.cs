@@ -460,11 +460,12 @@ public static class CleanupRunner
                 }
                 if (File.Exists(d))
                 {
-                    // T4 带出（任务 10）：dll 与 .disabled 同时在场 = v1 语义幂等成功——裸 dll 是
-                    // 拟禁用件的冗余副本（.disabled 已保全原件），删除裸 dll 即达成"本次不加载"
-                    // 终态；旧实现 File.Move 到已存在目标必抛 → 每 boot 一条 FAIL。
-                    try { File.Delete(t); return true; }
-                    catch (Exception ex) { reason = ".disabled 在场且裸 dll 删除失败: " + ex.Message; return false; }
+                    // dll 与 .disabled 同时在场：裸 dll 是后来放回/更新的那件，.disabled 是早先停用改名留下的
+                    // 旧副本——留新去旧（停用意图照样达成：最新一件改名 .disabled）。旧实现在此删裸 dll：
+                    // 面板重装/玩家手动放回的新版每次启动都被删（物品一格「反复被卸载」）。删旧件成功但改名
+                    // 失败 → 裸 dll 留在场（本靴照常加载），派生 op 不入清单、下次启动按 marker 重译重试。
+                    try { File.Delete(d); File.Move(t, d); return true; }
+                    catch (Exception ex) { reason = ".disabled 在场，留新去旧失败: " + ex.Message; return false; }
                 }
                 try { File.Move(t, d); return true; }
                 catch (Exception ex) { reason = "改名失败: " + ex.Message; return false; }

@@ -784,11 +784,14 @@
         + icsHtml(m)
         /* 必修 7：dll 不在场（未安装）→ 开关锁定，去仓库安装走详情页入口；
          * mcSpec 2：清单 enabled:"none" → 无总开关，行恒亮锁定（不发 MC_TOGGLE_MOD） */
-        + (m.missing
-          ? '<span class="__mc-mini-sw __mc-lock" title="\u672a\u5b89\u88c5\uff1a\u8fdb\u8be6\u60c5\u9875\u5728\u300c\u7ef4\u62a4\u300d\u5b89\u88c5"></span>'
-          : (m.noToggle
-            ? '<span class="__mc-mini-sw __mc-on __mc-lock" title="\u8be5 mod \u65e0\u603b\u5f00\u5173\uff1a\u4fdd\u6301\u5f00\u542f\uff0c\u9762\u677f\u4e0d\u652f\u6301\u542f\u505c"></span>'
-            : swBtn(m.enabled, ' data-act="toggle" data-guid="' + esc(m.guid) + '"'))) + '</div>';
+          + (m.missing
+            ? '<span class="__mc-mini-sw __mc-lock" title="\u672a\u5b89\u88c5\uff1a\u8fdb\u8be6\u60c5\u9875\u5728\u300c\u7ef4\u62a4\u300d\u5b89\u88c5"></span>'
+            /* 已装但还没加载（点了启用待重启 / 没加载成功）：开关亮起锁定——dll 文件在，不是"未安装" */
+            : (m.standby
+              ? '<span class="__mc-mini-sw __mc-on __mc-lock" title="\u5df2\u5b89\u88c5\uff1a\u4e0b\u6b21\u542f\u52a8\u52a0\u8f7d"></span>'
+              : (m.noToggle
+                ? '<span class="__mc-mini-sw __mc-on __mc-lock" title="\u8be5 mod \u65e0\u603b\u5f00\u5173\uff1a\u4fdd\u6301\u5f00\u542f\uff0c\u9762\u677f\u4e0d\u652f\u6301\u542f\u505c"></span>'
+                : swBtn(m.enabled, ' data-act="toggle" data-guid="' + esc(m.guid) + '"')))) + '</div>';
     }
     h += '<div class="__mc-cat">\u7b2c\u4e09\u65b9 MOD\uff08\u901a\u7528 / \u58f0\u660e\u5f0f\uff09</div>';
     if (ts.length === 0) {
@@ -798,9 +801,12 @@
         var t = ts[j];
         h += '<div class="__mc-mod-row' + (t.enabled ? '' : ' __mc-off')
           + (ST.sel === t.guid ? ' __mc-sel' : '') + '" data-interactive data-guid="' + esc(t.guid) + '">'
-          + '<span class="__mc-st"></span><span class="__mc-nm">' + esc(t.name) + '</span>'
+          + '<span class="__mc-st"></span><span class="__mc-nm">' + esc(t.name) + '</span>' + stageTagHtml(t.stage)
           + icsHtml(t)
-          + swBtn(t.enabled, ' data-act="toggle" data-guid="' + esc(t.guid) + '"') + '</div>';
+          /* 停用行不给启用（正式版下被预览开关隐藏的预览版套件 mod）：开关锁定，详情页只给卸载 */
+          + (t.noEnable
+            ? '<span class="__mc-mini-sw __mc-lock" title="\u9884\u89c8\u7248 mod\uff1a\u5207\u5230\u9884\u89c8\u7248\u540e\u624d\u80fd\u542f\u7528"></span>'
+            : swBtn(t.enabled, ' data-act="toggle" data-guid="' + esc(t.guid) + '"')) + '</div>';
       }
     }
     h += sideFootHtml(false); // v2 任务 9：底部"加载排序模式"入口（两模式常驻，原型同款）
@@ -1007,7 +1013,8 @@
         /* v2.2.0 G4：未安装行（仓库 Install 态且查到远端）点行直达安装确认弹窗（含功能说明），
          * 不进详情页——详情页对未安装 mod 无本地信息可展示（终审 Important 修） */
         var rr = repoRowOfGuid(g);
-        if (rr && rr.local == null && rr.remote != null && !rr.pending) { openRepoModal(rr); return; }
+        /* 已停用/待重启的行 dll 文件还在，不算未安装（missing 由 C# 按文件给出）——不直达安装 */
+        if (rr && rr.local == null && rr.remote != null && !rr.pending && (findMod(g) || {}).missing) { openRepoModal(rr); return; }
         ST.sel = g; renderSide(); renderCfg();
       }
     });
@@ -1448,8 +1455,9 @@
     if (r && r.pending) {
       h += '<div class="__mc-kv"><span class="__mc-kk">\u66f4\u65b0</span>'
         + '<span style="color:#e8a33d;font-size:12px">\u27f3 \u5f85\u751f\u6548 \u00b7 \u91cd\u542f\u6e38\u620f\u540e\u5e94\u7528</span></div>';
-    } else if (r && r.local == null && r.remote != null) {
-      /* 未安装：保留安装入口（已安装 mod 的更新入口在列表/标题行版本下拉，维护区不再重复）。
+    } else if (m.missing && r && r.remote != null) {
+      /* 未安装（dll 文件不在）：保留安装入口（已安装 mod 的更新入口在列表/标题行版本下拉，维护区不再重复）。
+       * 已停用/待重启的行文件还在，不走这里——没有安装入口。
        * 2026-11-21 作者拍板：删除维护区“更新”与“更新内容”两块——顶部版本下拉/版本列表已覆盖。 */
       h += '<div class="__mc-kv"><span class="__mc-kk">\u5b89\u88c5</span>'
         + '<button type="button" class="__mc-btn __mc-btn-blue __mc-btn-mini" data-ract="upd" data-repo="' + esc(r.repoKey) + '">'
@@ -1457,7 +1465,17 @@
         + '<span style="font-size:11px;color:#6b7180">\u672a\u5b89\u88c5 \u2192 ' + esc(r.remote) + '</span></div>';
     }
     /* 版本选择入口已迁到详情页标题行版本号（verChipHtml）；维护区不再重复。 */
-    if (!m.missing) {
+    /* 已停用（dll 已改名 .disabled）：启用 = 左列开关同款（MC_TOGGLE_MOD enabled:true → C# 反向改名，下次启动加载）。
+     * 已装待重启：dll 在场但没加载，只给状态说明（重启加载后才能卸载）。 */
+    if (m.disabled) {
+      h += '<div class="__mc-kv"><span class="__mc-kk">\u542f\u7528</span>'
+        + '<button type="button" class="__mc-btn __mc-btn-pri __mc-btn-mini" data-act="enable" data-guid="' + esc(m.guid) + '">\u542f\u7528</button>'
+        + '<span style="font-size:11px;color:#6b7180">\u4e0b\u6b21\u542f\u52a8\u52a0\u8f7d</span></div>';
+    } else if (m.standby) {
+      h += '<div class="__mc-kv"><span class="__mc-kk">\u72b6\u6001</span>'
+        + '<span style="font-size:12px;color:#9aa0ad">\u5df2\u5b89\u88c5\uff0c\u4e0b\u6b21\u542f\u52a8\u52a0\u8f7d\u3002\u91cd\u542f\u540e\u4ecd\u4e0d\u51fa\u73b0\uff0c\u8bf4\u660e\u5b83\u6ca1\u52a0\u8f7d\u6210\u529f\uff08\u89c1\u9519\u8bef\u65e5\u5fd7\uff09\u3002</span></div>';
+    }
+    if (!m.missing && !m.standby) {
       h += '<div class="__mc-kv"><span class="__mc-kk">\u5378\u8f7d</span>'
         + '<button type="button" class="__mc-btn __mc-btn-danger __mc-btn-mini" data-act="uninst" data-guid="' + esc(m.guid) + '">\u5378\u8f7d\u2026</button>'
         + '<span style="font-size:11px;color:#6b7180">\u5220\u6587\u4ef6\uff0c\u91cd\u542f\u540e\u751f\u6548</span></div>';
@@ -1660,13 +1678,17 @@
     /* 停用横幅（v3 精简）：第三方三档（缺席/软停/重启级）；套件停用；未安装。 */
     var banner = tp
       ? (m.absent
-        ? '\u5df2\u505c\u7528\uff1a\u5f53\u524d\u672a\u52a0\u8f7d\u3002\u542f\u7528\u540e\u4e0b\u6b21\u542f\u52a8\u6062\u590d\u3002'
+        ? (m.noEnable
+          ? '\u5df2\u505c\u7528\uff1a\u9884\u89c8\u7248 mod \u5728\u6b63\u5f0f\u7248\u4e0b\u4e0d\u80fd\u542f\u7528\u3002\u5207\u5230\u9884\u89c8\u7248\u540e\u53ef\u542f\u7528\uff0c\u6216\u5728\u6b64\u5378\u8f7d\u3002'
+          : '\u5df2\u505c\u7528\uff1a\u5f53\u524d\u672a\u52a0\u8f7d\u3002\u542f\u7528\u540e\u4e0b\u6b21\u542f\u52a8\u6062\u590d\u3002')
         : (m.soft
           ? '\u5df2\u505c\u7528\uff1a\u884c\u4e3a\u5df2\u505c\u6b62\uff0c\u4e0b\u6b21\u542f\u52a8\u4e0d\u518d\u52a0\u8f7d\u3002'
           : '\u5df2\u505c\u7528\uff1a\u672c\u6b21\u4ecd\u5728\u8fd0\u884c\uff0c\u4e0b\u6b21\u542f\u52a8\u4e0d\u518d\u52a0\u8f7d\u3002'))
       : (m.missing
         ? '\u672a\u5b89\u88c5\uff1a\u6b64\u9875\u53ea\u8bfb\u3002\u53ef\u5728\u4e0b\u65b9\u300c\u7ef4\u62a4\u300d\u5b89\u88c5\u3002'
-        : '\u5df2\u505c\u7528\uff1a\u6539\u52a8\u4ecd\u4f1a\u4fdd\u5b58\uff0c\u91cd\u65b0\u542f\u7528\u540e\u751f\u6548\u3002');
+        : m.disabled
+          ? '\u5df2\u505c\u7528\uff1a\u4e0b\u6b21\u542f\u52a8\u4e0d\u52a0\u8f7d\u3002\u542f\u7528\u540e\u4e0b\u6b21\u542f\u52a8\u6062\u590d\u3002'
+          : '\u5df2\u505c\u7528\uff1a\u6539\u52a8\u4ecd\u4f1a\u4fdd\u5b58\uff0c\u91cd\u65b0\u542f\u7528\u540e\u751f\u6548\u3002');
     var h = shellWarnHtml() + '<div class="__mc-mod-title"><h2>' + esc(m.name) + '</h2><span class="__mc-en">' + esc(m.en) + '</span>' + verChipHtml(m) + usageBtnHtml(m.guid, m) + '</div>'
       + '<div class="__mc-mod-desc">' + esc(m.desc) + '</div>'
       + '<div class="__mc-stop-banner' + (m.enabled ? '' : ' __mc-show') + '">' + banner + '</div>';
@@ -1682,9 +1704,12 @@
        * （安装入口在下方维护区，G4 直达语义不变）；已装空组=仅启停形态文案照旧 */
       h += m.missing
         ? '<div class="__mc-grp"><h3>\u5b89\u88c5</h3>'
-        + '<div class="__mc-ovr-empty">\u672a\u5b89\u88c5\uff1a\u6b64\u9875\u6682\u65e0\u53ef\u914d\u7f6e\u9879\u3002\u53bb\u4e0b\u65b9\u300c\u7ef4\u62a4\u300d\u533a\u5b89\u88c5\u540e\uff0c\u914d\u7f6e\u9879\u4f1a\u5728\u8fd9\u91cc\u51fa\u73b0\u3002</div></div>'
-        : '<div class="__mc-grp"><h3>\u914d\u7f6e</h3>'
-        + '<div class="__mc-ovr-empty">\u8be5 mod \u53ea\u6709\u542f\u7528 / \u505c\u7528\uff0c\u6ca1\u6709\u5176\u4ed6\u8bbe\u7f6e\u3002</div></div>';
+          + '<div class="__mc-ovr-empty">\u672a\u5b89\u88c5\uff1a\u6b64\u9875\u6682\u65e0\u53ef\u914d\u7f6e\u9879\u3002\u53bb\u4e0b\u65b9\u300c\u7ef4\u62a4\u300d\u533a\u5b89\u88c5\u540e\uff0c\u914d\u7f6e\u9879\u4f1a\u5728\u8fd9\u91cc\u51fa\u73b0\u3002</div></div>'
+        : m.disabled
+          ? '<div class="__mc-grp"><h3>\u914d\u7f6e</h3>'
+            + '<div class="__mc-ovr-empty">\u5df2\u505c\u7528\uff1a\u542f\u7528\u5e76\u91cd\u542f\u540e\uff0c\u914d\u7f6e\u9879\u4f1a\u51fa\u73b0\u5728\u8fd9\u91cc\u3002</div></div>'
+          : '<div class="__mc-grp"><h3>\u914d\u7f6e</h3>'
+            + '<div class="__mc-ovr-empty">\u8be5 mod \u53ea\u6709\u542f\u7528 / \u505c\u7528\uff0c\u6ca1\u6709\u5176\u4ed6\u8bbe\u7f6e\u3002</div></div>';
     }
     if (m.ovr) h += ovrHtml(m);
     if (m.bagOvr) h += bagOvrHtml(m);
@@ -2155,8 +2180,17 @@
     requestStage(true, key);
   }
 
-  /* C# 的秘钥判定回包（只在「切到预览」等待中有效）：不切换；弹窗还开着就地提示，已关则 toast。 */
+  /* C# 的秘钥判定回包（只在「切到预览」等待中有效）：不切换；弹窗还开着就地提示，已关则 toast。
+   * 另：切回正式版被拒（reason=previewInstalled：还有 mod 装着预览版本，C# 已列出名单）——结束「切换中」，
+   * toast 说明先装回正式版或卸载。 */
   function onStageResult(ev) {
+    if (ev && ev.reason === 'previewInstalled') {
+      if (!ST.stageBusy || ST.stageWant !== false) return;
+      clearStageWait();
+      if (S.stageEl && ST.snap && ST.snap.self) renderSub();
+      toastRaw('\u8fd8\u6709 mod \u88c5\u7740\u9884\u89c8\u7248\uff0c\u5148\u88c5\u56de\u6b63\u5f0f\u7248\u6216\u5378\u8f7d', (ev.mods || []).join('\u3001'), 'info');
+      return;
+    }
     if (!ST.stageBusy || ST.stageWant !== true || !ST.stageWait) return;
     var msg = ev && ev.reason === 'none' ? 'none' : 'wrong';
     clearStageWait();
@@ -2740,6 +2774,11 @@
     var m = findMod(guid);
     if (!m) return;
     if (m.noToggle) return; // mcSpec 2：无总开关（锁定开关本不发，防御兼容路径）
+    if (m.noEnable) { // 停用行不给启用（正式版下的预览版套件 mod）：开关已锁定，防御兼容路径
+      toastRaw(m.name + ' \u662f\u9884\u89c8\u7248 mod', '\u5207\u5230\u9884\u89c8\u7248\u540e\u624d\u80fd\u542f\u7528', 'info');
+      return;
+    }
+    var wasDisabled = !!m.disabled; // 已停用（dll 已改名）：启用要重启才加载
     m.enabled = !m.enabled;
     renderSide(); renderCfg();
     window.__mcOutbox.push({ type: 'MC_TOGGLE_MOD', guid: guid, enabled: m.enabled });
@@ -2758,7 +2797,7 @@
     }
     /* 套件启停：cfg 即时生效（行为当拍停止/恢复），已挂补丁重启后才彻底下线 */
     if (m.enabled) {
-      toastRaw('\u5df2\u5f00\u542f\uff1a' + m.name, '\u5df2\u7ecf\u751f\u6548', 'now');
+      toastRaw('\u5df2\u5f00\u542f\uff1a' + m.name, wasDisabled ? '\u4e0b\u6b21\u542f\u52a8\u52a0\u8f7d' : '\u5df2\u7ecf\u751f\u6548', wasDisabled ? 'reboot' : 'now');
     } else {
       toastRaw('\u5df2\u505c\u7528\uff1a' + m.name, '\u884c\u4e3a\u5df2\u505c \u00b7 \u91cd\u542f\u540e\u5f7b\u5e95\u4e0b\u7ebf', 'now');
     }
@@ -2794,6 +2833,9 @@
        * 判空处理——停用/启用动作不在此区，仍走左列开关）。 */
       var un = t.closest('[data-act="uninst"]');
       if (un) { e.stopPropagation(); openUninstModal(un.getAttribute('data-guid')); return; }
+      /* 已停用的套件 mod：「维护」区「启用」钮 = 左列开关同款 */
+      var enb = t.closest('[data-act="enable"]');
+      if (enb) { e.stopPropagation(); toggleMod(enb.getAttribute('data-guid')); return; }
       /* v2.0.9：使用说明按钮 → 静态弹窗（清单 usage / USAGE 表） */
       var us = t.closest('[data-act="usage"]');
       if (us) { e.stopPropagation(); openUsageModal(us.getAttribute('data-guid')); return; }
