@@ -252,7 +252,6 @@ internal static class ConfigBridge
                 if (mm.OvrHost != null) mi.Ovr = ReadOvr(cfg, mm.OvrHost);
                 if (mm.OvrHost != null) mi.Acts = ActionCatalog.Load(); // v2.0.7：动作目录（QuickAction 产出单源；缺文件=null 不输出→面板回退 ID 手输）
                 if (mm.BagOvrHost != null) mi.BagOvr = ReadBagOvr(cfg, mm.BagOvrHost);
-                AttachTagsIfNeeded(mi);
                 if (man != null) // mcSpec 2：使用说明/无总开关附挂（Payload 只增字段，空不输出；panel 兜底过渡见 spec §4.5）
                 {
                     if (man.Usage != null)
@@ -478,17 +477,8 @@ internal static class ConfigBridge
         if (ii.T == "sel" && ii.Opts == null && e1 != null && e1.SettingType == typeof(string)) ii.T = "str";
         // 不常用柜子清单（2026-11-15）：Type=ucb 元数据直通面板（下拉行渲染），值照常走 V 整串读写
         if (string.Equals(it.Type, "ucb", StringComparison.Ordinal)) ii.T = "ucb";
-        if (string.Equals(it.Type, "tagTree", StringComparison.Ordinal)) ii.T = "tagTree";
         ii.Note = it.Note ?? (it.Linked ? LinkedNote(cfg, it) : null);
         return ii;
-    }
-
-    private static void AttachTagsIfNeeded(ModInfo mi)
-    {
-        if (mi?.Groups == null) return;
-        foreach (var g in mi.Groups)
-            foreach (var it in g.Items)
-                if (it.T == "tagTree") { mi.Tags = TagTreeCatalog.Load(); return; }
     }
 
     /// <summary>范围/白名单反射合入（AcceptableValueRange/List 是 closed generic，走 GetType 反射；
@@ -707,7 +697,6 @@ internal static class ConfigBridge
 
         if (ThirdParty.Apply(info, mi, cfg))
         {
-            AttachTagsIfNeeded(mi);
             ApplyStates(mi, ThirdParty.QueryStatesOf(info)); // Tier 2 状态回报（清单定制页组之后）
             mi.Soft = ThirdParty.SoftOf(info); // 两层语义标记（面板横幅/toast 措辞分流）
             return mi;
