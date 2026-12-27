@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Text.Json;
 using BepInEx;
 
 namespace SurvivalLog.ModCenter;
@@ -21,9 +20,9 @@ namespace SurvivalLog.ModCenter;
 /// 开关切换走 <see cref="SetPreview"/> 就地重建，不重新拉取。发布侧过渡期（旧版面板 ≤2.4.0 仍在）
 /// 线上行同时带旧的平铺字段，本类只读 versions，不读平铺的版本字段。
 /// 线程纪律：LoadCache/Apply/SetPreview 均主线程调用；<see cref="BuildRows"/> 的 localVers 由
-/// <see cref="RepoDecision.CaptureLocalVersions"/> 主线程取好传入，本类不碰 Chainloader。序列化手写
-/// StringBuilder + <see cref="JsonW.Str"/>（AOT 零反射纪律同 Payload.cs），入向解析 JsonDocument 逐行
-/// 容错（缺 mod 丢行）；写临时文件 + File.Move 原子替换，坏缓存移存 .bad 自愈（PendingWriter.SafeLoad 同款）。
+/// <see cref="RepoDecision.CaptureLocalVersions"/> 主线程取好传入，本类不碰 Chainloader。缓存落盘直接原样写
+/// 线上 suite.json 原始字节（无损，不丢未来新增字段），入向解析 JsonDocument 逐行容错（缺 mod 丢行）；
+/// 写临时文件 + File.Move 原子替换，坏缓存移存 .bad 自愈（PendingWriter.SafeLoad 同款）。
 /// </summary>
 internal static class SuiteRoster
 {
@@ -33,6 +32,7 @@ internal static class SuiteRoster
     private static string _md5;                            // 当前名单的原始字节 MD5（= 发布侧指纹 suite.ver；null = 未知，下轮必拉名单）
     private static long _fullAt;                           // 上次完整拉取名单的 Unix 毫秒（低频全量的计时起点）
 
+    private const int CacheFormatVer = 2;
     private const long FullFetchIntervalMs = 7L * 24 * 60 * 60 * 1000;
     private static string CachePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.json");
     private static string StatePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.state");
@@ -104,7 +104,7 @@ internal static class SuiteRoster
         if (_raw == null || string.IsNullOrEmpty(dllRel)) return false;
         var name = Path.GetFileName(dllRel.Replace('/', '\\'));
         foreach (var r in _raw)
-            if (string.Equals(Path.GetFileName(DllOf(r).Replace('/', '\\')), name, StringComparison.OrdinalIgnoreCase))
+            if (!IsWorkshop(r) && string.Equals(Path.GetFileName(DllOf(r).Replace('/', '\\')), name, StringComparison.OrdinalIgnoreCase))
             { e = r; return true; }
         return false;
     }
@@ -154,11 +154,24 @@ internal static class SuiteRoster
         try
         {
             if (!File.Exists(CachePath)) { Log("roster: 无缓存（等首轮拉取）"); return; }
-            var parsed = RepoClient.ParseRosterJson(File.ReadAllText(CachePath));
+            var rawBytes = File.ReadAllBytes(CachePath);
+            if (!TryLoadState(rawBytes, out var md5, out var fullAt, out var reason))
+            {
+                // 旧版二次序列化缓存（缺字段）或与指纹状态不一致：不载入内存，防 0–10s 窗口/首轮超时暴露残缺条目，等首轮全量拉取重建
+                Log($"roster: 忽略旧版/失效缓存（{reason}），等首轮全量拉取");
+                _raw = null;
+                _effective = null;
+                _previewKeyHash = null;
+                _md5 = null;
+                _fullAt = 0;
+                return;
+            }
+            var parsed = RepoClient.ParseRosterJson(Encoding.UTF8.GetString(rawBytes));
             if (parsed == null) throw new InvalidDataException("结构不符（非对象/缺 mods 数组）");
             _raw = parsed.Mods;
             _previewKeyHash = parsed.PreviewKeyHash;
-            LoadState();
+            _md5 = md5;
+            _fullAt = fullAt;
             Rebuild();
             Log($"roster: {_effective.Count} 条（缓存）");
         }
@@ -166,7 +179,7 @@ internal static class SuiteRoster
         {
             // 坏缓存移存 .bad 留排障，从空开始：Ready=false，等首轮拉取重建
             Log($"warn suite-cache.json 解析失败，移存 .bad 后从空开始: {e.Message}");
-            try { File.Move(CachePath, CachePath + ".bad"); } catch { }
+            try { File.Move(CachePath, CachePath + ".bad", true); } catch { }
             _raw = null;
             _effective = null;
             _previewKeyHash = null;
@@ -178,9 +191,10 @@ internal static class SuiteRoster
     /// <summary>
     /// 网络检查成功后整体替换名单并重写缓存（主线程——RepoQueue 收割上下文）。
     /// 拉取失败 / 指纹未变的轮次调用方不进本口（spec §3 失败语义；未变轮名单没动）。
-    /// md5 = 本轮下载名单的原始字节 MD5，随缓存落盘，下轮检查用它比对发布侧指纹。
+    /// rawBytes = 线上 suite.json 原始字节（直接原样落盘，不经二次序列化，避免丢弃未来新增字段）；
+    /// md5 = 其 MD5，仅在缓存落盘成功后随指纹状态写入。
     /// </summary>
-    public static void Apply(List<RepoClient.UpdateInfo> raw, string previewKeyHash, string md5)
+    public static void Apply(List<RepoClient.UpdateInfo> raw, string previewKeyHash, string md5, byte[] rawBytes)
     {
         _raw = raw ?? new List<RepoClient.UpdateInfo>();
         _previewKeyHash = previewKeyHash;
@@ -188,8 +202,8 @@ internal static class SuiteRoster
         _fullAt = NowMs;
         Rebuild();
         Log($"roster: {_raw.Count} 条（生效 {_effective.Count} 条）");
-        SaveCache();
-        SaveState();
+        if (SaveCache(rawBytes)) SaveState();
+        else { _md5 = null; _fullAt = 0; }
     }
 
     /// <summary>预览开关切换（主线程）：名单数据不变，只按新开关重建生效行。</summary>
@@ -197,14 +211,17 @@ internal static class SuiteRoster
 
     private static void Rebuild()
     {
-        _effective = new List<RepoClient.UpdateInfo>();
-        if (_raw == null) return;
-        var previewOn = PreviewChannel.Enabled;
-        foreach (var r in _raw)
+        var next = new List<RepoClient.UpdateInfo>();
+        if (_raw != null)
         {
-            var e = RepoClient.EffectiveOf(r, previewOn);
-            if (e != null) _effective.Add(e);
+            var previewOn = PreviewChannel.Enabled;
+            foreach (var r in _raw)
+            {
+                var e = RepoClient.EffectiveOf(r, previewOn);
+                if (e != null) next.Add(e);
+            }
         }
+        _effective = next;
     }
 
     /// <summary>
@@ -237,43 +254,46 @@ internal static class SuiteRoster
         return rows;
     }
 
-    /// <summary>写缓存（与 suite.json 同形：mods[] + 可选的顶层 previewKeyHash；临时文件 + File.Move 原子替换；
-    /// 失败只 warn——内存名单不受影响，下次成功轮重写）。</summary>
-    private static void SaveCache()
+    /// <summary>写缓存（直接落盘线上 suite.json 原始字节；临时文件 + File.Move 原子替换；
+    /// 失败只 warn 并返回 false——调用方不更新指纹状态，下次检查重拉）。</summary>
+    private static bool SaveCache(byte[] rawBytes)
     {
+        if (rawBytes == null || rawBytes.Length == 0) return false;
         var tmp = CachePath + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(CachePath)); // 首用建目录（幂等）
-            var sb = new StringBuilder(4096);
-            sb.Append("{\"mods\":[");
-            AppendRows(sb, _raw);
-            sb.Append(']');
-            if (!string.IsNullOrEmpty(_previewKeyHash))
-                sb.Append(",\"previewKeyHash\":").Append(JsonW.Str(_previewKeyHash));
-            sb.Append('}');
-            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
+            File.WriteAllBytes(tmp, rawBytes);
             File.Move(tmp, CachePath, true); // net6 单 API 原子覆盖（无 Delete+Move 的空窗/半态窗口）
+            return true;
         }
         catch (Exception e)
         {
             Log($"warn suite-cache.json 写入失败（内存名单不受影响）: {e.Message}");
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            return false;
         }
     }
 
-    /// <summary>读指纹状态（两行文本：名单 MD5、上次完整拉取的 Unix 毫秒）。缺文件 / 坏格式 = 无记录——
-    /// 下次检查必拉完整名单并重写，不影响可用性。</summary>
-    private static void LoadState()
+    /// <summary>读并校验指纹状态（三行文本：名单 MD5、上次完整拉取的 Unix 毫秒、缓存格式版本）。
+    /// 缺文件 / 旧版无格式版本 / 缓存文件实际 MD5 与状态不一致 = 返回 false，调用方跳过旧缓存并强制首轮全量重拉。</summary>
+    private static bool TryLoadState(byte[] cacheBytes, out string md5, out long fullAt, out string reason)
     {
+        md5 = null; fullAt = 0; reason = null;
         try
         {
+            if (!File.Exists(StatePath)) { reason = "缺少状态文件"; return false; }
             var lines = File.ReadAllLines(StatePath);
-            var md5 = lines.Length > 0 ? lines[0].Trim() : null;
-            _md5 = RepoClient.IsMd5(md5) ? md5 : null;
-            _fullAt = lines.Length > 1 && long.TryParse(lines[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var at) ? at : 0;
+            var m = lines.Length > 0 ? lines[0].Trim() : null;
+            var ver = lines.Length > 2 && int.TryParse(lines[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
+            if (ver != CacheFormatVer) { reason = $"旧格式 ver={ver}"; return false; }
+            if (!RepoClient.IsMd5(m)) { reason = "指纹格式无效"; return false; }
+            if (!string.Equals(RepoClient.Md5Hex(cacheBytes), m, StringComparison.OrdinalIgnoreCase)) { reason = "缓存与指纹 MD5 不符"; return false; }
+            md5 = m;
+            fullAt = lines.Length > 1 && long.TryParse(lines[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var at) ? at : 0;
+            return true;
         }
-        catch { _md5 = null; _fullAt = 0; }
+        catch (Exception e) { reason = e.Message; return false; }
     }
 
     /// <summary>写指纹状态（同 <see cref="SaveCache"/>：临时文件 + File.Move 原子替换；失败只 warn——
@@ -283,58 +303,17 @@ internal static class SuiteRoster
         var tmp = StatePath + ".tmp";
         try
         {
-            File.WriteAllText(tmp, (_md5 ?? "") + "\n" + _fullAt.ToString(CultureInfo.InvariantCulture) + "\n", new UTF8Encoding(false));
+            File.WriteAllText(tmp,
+                (_md5 ?? "") + "\n"
+                + _fullAt.ToString(CultureInfo.InvariantCulture) + "\n"
+                + CacheFormatVer.ToString(CultureInfo.InvariantCulture) + "\n",
+                new UTF8Encoding(false));
             File.Move(tmp, StatePath, true);
         }
         catch (Exception e)
         {
             Log($"warn suite-cache.state 写入失败（下次检查多拉一次名单）: {e.Message}");
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-        }
-    }
-
-    private static void AppendRows(StringBuilder sb, List<RepoClient.UpdateInfo> entries)
-    {
-        var first = true;
-        foreach (var e in entries)
-        {
-            if (e == null || string.IsNullOrEmpty(e.Mod)) continue;
-            if (!first) sb.Append(',');
-            first = false;
-            sb.Append("{\"mod\":").Append(JsonW.Str(e.Mod));
-            if (!string.IsNullOrEmpty(e.Guid)) sb.Append(",\"guid\":").Append(JsonW.Str(e.Guid));
-            if (!string.IsNullOrEmpty(e.Display)) sb.Append(",\"display\":").Append(JsonW.Str(e.Display));
-            if (!string.IsNullOrEmpty(e.Summary)) sb.Append(",\"summary\":").Append(JsonW.Str(e.Summary));
-            if (!string.IsNullOrEmpty(e.Kind)) sb.Append(",\"kind\":").Append(JsonW.Str(e.Kind));
-            if (!string.IsNullOrEmpty(e.Folder)) sb.Append(",\"folder\":").Append(JsonW.Str(e.Folder));
-            if (!string.IsNullOrEmpty(e.WorkshopItem)) sb.Append(",\"workshopItem\":").Append(JsonW.Str(e.WorkshopItem));
-            if (e.Versions != null)
-            {
-                sb.Append(",\"versions\":[");
-                var fv = true;
-                foreach (var v in e.Versions)
-                {
-                    if (!fv) sb.Append(',');
-                    fv = false;
-                    sb.Append("{\"version\":").Append(JsonW.Str(v.Version))
-                      .Append(",\"stage\":").Append(JsonW.Str(v.Stage ?? RepoClient.StageRelease))
-                      .Append(",\"md5\":").Append(JsonW.Str(v.Md5));
-                    if (!string.IsNullOrEmpty(v.Date)) sb.Append(",\"date\":").Append(JsonW.Str(v.Date));
-                    if (!string.IsNullOrEmpty(v.Notes)) sb.Append(",\"notes\":").Append(JsonW.Str(v.Notes));
-                    sb.Append('}');
-                }
-                sb.Append("]}");
-                continue;
-            }
-            sb.Append(",\"version\":").Append(JsonW.Str(e.Version))
-              .Append(",\"asset\":").Append(JsonW.Str(e.Asset))
-              .Append(",\"md5\":").Append(JsonW.Str(e.Md5))
-              .Append(",\"gamekb\":").Append(JsonW.Str(e.Gamekb))
-              .Append(",\"assetUrl\":").Append(JsonW.Str(e.AssetUrl));
-            if (!string.IsNullOrEmpty(e.Guid)) sb.Append(",\"guid\":").Append(JsonW.Str(e.Guid));
-            if (!string.IsNullOrEmpty(e.Dll)) sb.Append(",\"dll\":").Append(JsonW.Str(e.Dll));
-            if (!string.IsNullOrEmpty(e.Notes)) sb.Append(",\"notes\":").Append(JsonW.Str(e.Notes));
-            sb.Append('}');
         }
     }
 

@@ -127,6 +127,7 @@ public static class RepoClient
         public string PreviewKeyHash;  // 顶层 previewKeyHash（预览秘钥的 SHA-256；缺省 null = 预览未开放）
         public bool Unchanged;         // true = 指纹未变，本轮没下载名单（Suite/Md5 为 null）：调用方按成功轮收尾，不 Apply
         public string Md5;             // 本轮下载名单的原始字节 MD5（小写十六进制）；Apply 落 state，供下轮指纹比对
+        public byte[] RawBytes;        // 本轮下载名单的原始字节；Apply 直接原样落盘 suite-cache.json（无损，不丢未来新增字段）
     }
 
     /// <summary>名单文件解析结果（桶根 suite.json 与本地缓存同形）：Mods = 条目原样行；
@@ -144,7 +145,7 @@ public static class RepoClient
     /// 解析不符/零行）→ Status=0、Suite=null，调用方按名单缓存兜底或空表降级。类内零重试（同款纪律）。
     /// 指纹先导：本地已有名单时先拉 suite.ver（几十字节 = 名单原始字节的 MD5），与本地名单的 MD5 相同
     /// 就不下载名单，返回 Unchanged；指纹拉不到 / 格式不对 / 与本地不同，或该做低频全量了，才下载名单。
-    /// forceFull=true（自诊断探针）跳过指纹、必拉名单。</summary>
+    /// forceFull=true（自诊断探针 / 手动「检查更新」）跳过指纹、必拉名单。</summary>
     public static async Task<SuiteResult> FetchSuite(bool forceFull = false)
     {
         try
@@ -153,7 +154,7 @@ public static class RepoClient
             var bytes = await GetBytes(CosBase + "/suite.json", CheckTimeoutMs);
             var parsed = ParseRosterJson(Encoding.UTF8.GetString(bytes));
             if (parsed != null && parsed.Mods.Count > 0)
-                return new SuiteResult { Suite = parsed.Mods, PreviewKeyHash = parsed.PreviewKeyHash, Status = 200, Md5 = Md5Hex(bytes) };
+                return new SuiteResult { Suite = parsed.Mods, PreviewKeyHash = parsed.PreviewKeyHash, Status = 200, Md5 = Md5Hex(bytes), RawBytes = bytes };
             ModCenterPlugin.Log("warn fetch suite 解析不符（零行/结构坏）");
         }
         catch (Exception e)
@@ -170,13 +171,13 @@ public static class RepoClient
         var known = SuiteRoster.RosterMd5;
         if (known == null || SuiteRoster.FullFetchOverdue) return false;
         string stamp;
-        try { stamp = (await GetString(CosBase + "/suite.ver", CheckTimeoutMs)).Trim(); }
+        try { stamp = (await GetString(CosBase + "/suite.ver", CheckTimeoutMs)).TrimStart('\uFEFF').Trim(); }
         catch (Exception e) { ModCenterPlugin.Log($"suite.ver 拉取失败，改拉完整名单: {e.GetType().Name}"); return false; }
         if (!IsMd5(stamp)) { ModCenterPlugin.Log("warn suite.ver 格式不符，改拉完整名单"); return false; }
         return string.Equals(stamp, known, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string Md5Hex(byte[] bytes)
+    internal static string Md5Hex(byte[] bytes)
     {
         using var md5 = System.Security.Cryptography.MD5.Create();
         return Convert.ToHexString(md5.ComputeHash(bytes)).ToLowerInvariant();
@@ -199,19 +200,37 @@ public static class RepoClient
     public static string AssetOf(string repoKey, string version) => "SurvivalLog." + repoKey + "_v" + version + ".zip";
 
     /// <summary>解析名单文件（桶根 suite.json 与本地缓存 BepInEx\ModCenter\suite-cache.json 同形，网络与缓存共用）：
-    /// 根对象取 mods 数组 → <see cref="ParseMods"/>，顶层可选 <c>previewKeyHash</c> 一并带出。结构不符（非对象 /
-    /// 无 mods 数组）返回 null（调用方按坏文件处理）；零行由调用方决定是否算失败（网络算，缓存不算）。
-    /// JSON 语法坏抛 JsonException，由调用方 catch。</summary>
+    /// 根对象取 mods 数组与可选 workshopMods 数组 → <see cref="ParseMods"/> 合并（若两处并存同 mod，以 workshopMods 为准），
+    /// 顶层可选 <c>previewKeyHash</c> 一并带出。结构不符（非对象 / 无 mods 数组）返回 null（调用方按坏文件处理）；
+    /// 零行由调用方决定是否算失败（网络算，缓存不算）。JSON 语法坏抛 JsonException，由调用方 catch。</summary>
     internal static RosterDoc ParseRosterJson(string json)
     {
+        if (json != null && json.Length > 0 && json[0] == '\uFEFF') json = json.Substring(1);
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("mods", out var mods) || mods.ValueKind != JsonValueKind.Array)
             return null;
+        var list = ParseMods(mods, null);
+        if (root.TryGetProperty("workshopMods", out var wsMods) && wsMods.ValueKind == JsonValueKind.Array)
+        {
+            var ws = ParseMods(wsMods, "workshop");
+            if (ws.Count > 0)
+            {
+                var wsKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var wsGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var w in ws)
+                {
+                    wsKeys.Add(w.Mod);
+                    wsGuids.Add(SuiteRoster.GuidOf(w));
+                }
+                list.RemoveAll(m => wsKeys.Contains(m.Mod) || wsGuids.Contains(SuiteRoster.GuidOf(m)));
+                list.AddRange(ws);
+            }
+        }
         return new RosterDoc
         {
-            Mods = ParseMods(mods),
+            Mods = list,
             PreviewKeyHash = GetStr(root, "previewKeyHash"),
         };
     }
@@ -221,18 +240,19 @@ public static class RepoClient
     /// <see cref="AddFlatRelease"/> 用平铺字段补齐缺失的正式版，有效版本为零 = 坏行丢弃；
     /// display/summary（及过渡期的 guid/dll）照取。
     /// 旧格式行（无 versions，发布侧过渡期仍在写）：平铺五字段 + assetUrl 齐全才收，Versions=null。</summary>
-    internal static List<UpdateInfo> ParseMods(JsonElement mods)
+    internal static List<UpdateInfo> ParseMods(JsonElement mods, string defaultKind = null)
     {
         var list = new List<UpdateInfo>();
         foreach (var m in mods.EnumerateArray())
         {
             if (m.ValueKind != JsonValueKind.Object) continue;
+            var kind = GetStr(m, "kind");
             var info = new UpdateInfo
             {
                 Mod = GetStr(m, "mod"),
                 Guid = GetStr(m, "guid"), Display = GetStr(m, "display"),
                 Summary = GetStr(m, "summary"), Dll = GetStr(m, "dll"),
-                Kind = GetStr(m, "kind"), Folder = GetStr(m, "folder"), WorkshopItem = GetStr(m, "workshopItem"),
+                Kind = string.IsNullOrWhiteSpace(kind) ? defaultKind : kind, Folder = GetStr(m, "folder"), WorkshopItem = GetStr(m, "workshopItem"),
                 Version = GetStr(m, "version"), Asset = GetStr(m, "asset"),
                 Md5 = GetStr(m, "md5"), Gamekb = GetStr(m, "gamekb"), AssetUrl = GetStr(m, "assetUrl"),
                 Notes = GetStr(m, "notes"),

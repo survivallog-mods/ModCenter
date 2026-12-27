@@ -116,6 +116,7 @@ internal static class ConfigBridge
         public List<RepoClient.UpdateInfo> Entries; // 1：本轮名单原样行（成功=新拉，成功轮 Apply；失败轮/指纹未变轮 null 不动缓存）
         public string PreviewKeyHash;             // 1：本轮名单顶层的预览秘钥哈希（整套件一把秘钥；失败轮/未变轮 null 不动）
         public string Md5;                        // 1：本轮下载名单的原始字节 MD5（Apply 落指纹状态，下轮比对发布侧指纹；失败轮/未变轮 null）
+        public byte[] RawBytes;                   // 1：本轮下载名单的原始字节（Apply 直接原样落盘 suite-cache.json；失败轮/未变轮 null）
         public bool Unchanged;                    // 1：指纹一致没下载名单（按成功轮收尾，不 Apply、不续全量计时）
         public bool FetchFailed;                  // 1：suite.json 拉取失败（行=缓存名单重建，"使用上次结果"）
         public bool Manual;                       // 1：v2.2.0 手动检查轮（收割后推 MC_UPDATES_READY）；预检 false
@@ -251,6 +252,7 @@ internal static class ConfigBridge
                 if (mm.OvrHost != null) mi.Ovr = ReadOvr(cfg, mm.OvrHost);
                 if (mm.OvrHost != null) mi.Acts = ActionCatalog.Load(); // v2.0.7：动作目录（QuickAction 产出单源；缺文件=null 不输出→面板回退 ID 手输）
                 if (mm.BagOvrHost != null) mi.BagOvr = ReadBagOvr(cfg, mm.BagOvrHost);
+                AttachTagsIfNeeded(mi);
                 if (man != null) // mcSpec 2：使用说明/无总开关附挂（Payload 只增字段，空不输出；panel 兜底过渡见 spec §4.5）
                 {
                     if (man.Usage != null)
@@ -476,8 +478,17 @@ internal static class ConfigBridge
         if (ii.T == "sel" && ii.Opts == null && e1 != null && e1.SettingType == typeof(string)) ii.T = "str";
         // 不常用柜子清单（2026-11-15）：Type=ucb 元数据直通面板（下拉行渲染），值照常走 V 整串读写
         if (string.Equals(it.Type, "ucb", StringComparison.Ordinal)) ii.T = "ucb";
+        if (string.Equals(it.Type, "tagTree", StringComparison.Ordinal)) ii.T = "tagTree";
         ii.Note = it.Note ?? (it.Linked ? LinkedNote(cfg, it) : null);
         return ii;
+    }
+
+    private static void AttachTagsIfNeeded(ModInfo mi)
+    {
+        if (mi?.Groups == null) return;
+        foreach (var g in mi.Groups)
+            foreach (var it in g.Items)
+                if (it.T == "tagTree") { mi.Tags = TagTreeCatalog.Load(); return; }
     }
 
     /// <summary>范围/白名单反射合入（AcceptableValueRange/List 是 closed generic，走 GetType 反射；
@@ -696,6 +707,7 @@ internal static class ConfigBridge
 
         if (ThirdParty.Apply(info, mi, cfg))
         {
+            AttachTagsIfNeeded(mi);
             ApplyStates(mi, ThirdParty.QueryStatesOf(info)); // Tier 2 状态回报（清单定制页组之后）
             mi.Soft = ThirdParty.SoftOf(info); // 两层语义标记（面板横幅/toast 措辞分流）
             return mi;
@@ -1465,7 +1477,7 @@ internal static class ConfigBridge
         {
             try
             {
-                var suite = await RepoClient.FetchSuite();
+                var suite = await RepoClient.FetchSuite(manual); // 启动预检走指纹省流量；手动「检查更新」强制全量重拉
                 // 未变轮（指纹一致，没下载名单）按成功轮收尾，只是不 Apply；失败轮才走缓存名单兜底
                 var failed = suite.Suite == null && !suite.Unchanged; // CosBase 未配/网络/解析/零行（warn 已留 RepoClient）
                 var entries = failed ? null : suite.Suite; // 失败轮不动缓存（收割侧只对成功轮 Apply）
@@ -1474,7 +1486,7 @@ internal static class ConfigBridge
                 if (failed) Log("repo fetch: 失败（status=" + suite.Status + "），缓存名单 " + SuiteRoster.Entries.Count + " 行兜底");
                 else if (suite.Unchanged) Log("repo fetch: 名单未变（指纹一致，未下载）");
                 else Log("repo fetch: 名单 " + entries.Count + " 行");
-                RepoQueue.Enqueue(new RepoUi { Kind = 1, Entries = entries, PreviewKeyHash = suite.PreviewKeyHash, Md5 = suite.Md5, FetchFailed = failed, Manual = manual, Unchanged = suite.Unchanged });
+                RepoQueue.Enqueue(new RepoUi { Kind = 1, Entries = entries, PreviewKeyHash = suite.PreviewKeyHash, Md5 = suite.Md5, RawBytes = suite.RawBytes, FetchFailed = failed, Manual = manual, Unchanged = suite.Unchanged });
             }
             catch (Exception e) // T8 遗留修①：异常也收尾——Kind 5 回主线程复位 _repoFetching（防永久"检查中"）
             {
@@ -1865,7 +1877,7 @@ internal static class ConfigBridge
                 // 指纹未变轮（Unchanged）名单没动，同样不 Apply——全量计时不该被它续上。
                 if (!ui.FetchFailed && !ui.Unchanged)
                 {
-                    SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash, ui.Md5);
+                    SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash, ui.Md5, ui.RawBytes);
                     VersionCatalog.Clear(); // 名单换新：新格式行的版本列表随之变化，台账按需重建
                 }
                 ui.Rows = RepoDecision.Build(SuiteRoster.BuildRows(SuiteRoster.Entries, RepoDecision.CaptureLocalVersions()));
