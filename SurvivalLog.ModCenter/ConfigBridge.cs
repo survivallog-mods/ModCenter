@@ -98,6 +98,8 @@ internal static class ConfigBridge
     // 第三方启停）；badge=now 不记（立即生效），cfg 缺省不记（未知时机）。重启后新会话为空 =
     // "生效后自动清空"，零新增清理逻辑。cfg 已落盘无法自动回滚——撤销（MC_PENDING_UNDO）不含它。
     private static readonly Dictionary<string, string> _cfgTouched = new(StringComparer.OrdinalIgnoreCase);
+    // 创意工坊 Mod 会话级待重启项（启停/脚本授权写入游戏原生 json，重启生效，提示底部待生效条）
+    private static readonly Dictionary<string, (string Mod, string Label)> _wsSessionPending = new(StringComparer.OrdinalIgnoreCase);
 
     // ---- v2 任务 13：一键重启（MC_RESTART）——拉起成功后延迟一拍再退出，让面板 toast 先上屏 ----
     private static float _restartQuitAge = -1f; // -1=空闲；>=0=已请求重启，累加到 RestartQuitDelay 即 Application.Quit
@@ -158,6 +160,7 @@ internal static class ConfigBridge
         RefreshPending(true);
         var repoPend = RepoPendingGuids();  // v2 任务 8：有待生效 install/replace 意图的 guid（仓库行/侧栏徽标判定）
         var cfRows = InstalledCfRows();     // v2 任务 11：冲突体检投影（一次枚举 Plugins，全行复用）
+        var wsMap = WorkshopBridge.Scan();  // 官方创意工坊 Mod 运行态投影（一次扫描，套件/第三方共用）
         // v2.0.6：详情页标题行版本号（Chainloader 主线程读一次；未安装行查不到 = null 不输出）
         Dictionary<string, BepInEx.PluginInfo> plugMap = null;
         try { plugMap = IL2CPPChainloader.Instance?.Plugins; } catch { }
@@ -180,6 +183,20 @@ internal static class ConfigBridge
         };
         foreach (var orig in EnumeratePageMods())
         {
+            if (SuiteRoster.TryGetByGuid(orig.Guid, out var wsRoster) && SuiteRoster.IsWorkshop(wsRoster))
+            {
+                if (wsMap.TryGetValue(orig.Guid, out var we))
+                {
+                    wsMap.Remove(orig.Guid);
+                    var wsRepoIcs = we.Source == "workshop" ? null : RepoIcsOf(orig.Guid, repoPend);
+                    snap.Mods.Add(WorkshopBridge.ToModInfo(we, wsRoster, wsRepoIcs));
+                }
+                else
+                {
+                    snap.Mods.Add(WorkshopBridge.MissingSuiteModInfo(wsRoster));
+                }
+                continue;
+            }
             var cfg = CfgOf(orig.Guid);
             // mcSpec 2 路由①/②/③（spec 2026-11-15 §4.2/§4.4；v2.4.0 页面枚举/roster 均 SuiteRoster 单源）：
             // ① dll 在链上且有有效清单 → 清单投影表（配置变更零接触 ModCenter）；
@@ -258,6 +275,8 @@ internal static class ConfigBridge
             snap.Mods.Add(mi);
         }
         BuildTp(snap, cfRows); // 任务 14：Tier 0 第三方通用页
+        foreach (var kv in wsMap)
+            snap.Tp.Add(WorkshopBridge.ToModInfo(kv.Value, null, null));
         return snap;
     }
 
@@ -1019,7 +1038,9 @@ internal static class ConfigBridge
             var verb = op.Type switch
             {
                 McPending.TypeDelete => "卸载",
+                McPending.TypeDeleteDir => "卸载",
                 McPending.TypeInstall => "安装",
+                McPending.TypeInstallDir => ResolveInstallDirVerb(op.Target),
                 McPending.TypeReplace => "更新",
                 McPending.TypeDisable => "停用",
                 McPending.TypeEnable => "启用",
@@ -1141,13 +1162,34 @@ internal static class ConfigBridge
             var stem = t.Substring(config.Length, t.Length - config.Length - 4);
             return stem.IndexOf('.') == -1 ? null : stem; // GUID 命名 cfg（含点）；无点=旧式文件名不归属
         }
+        const string modsPref = "mods\\";
+        if (t.StartsWith(modsPref, StringComparison.Ordinal))
+        {
+            var folder = t.Substring(modsPref.Length).TrimEnd('\\');
+            if (SuiteRoster.TryGetByFolder(folder, out var wre))
+                return SuiteRoster.GuidOf(wre).ToLowerInvariant();
+            foreach (var kv in WorkshopBridge.Scan())
+                if (string.Equals(kv.Value.Folder, folder, StringComparison.OrdinalIgnoreCase))
+                    return kv.Key.ToLowerInvariant();
+            return null;
+        }
         return null;
+    }
+
+    private static string ResolveInstallDirVerb(string target)
+    {
+        if (string.IsNullOrEmpty(target)) return "安装";
+        var n = target.Replace('\\', '/');
+        if (n.StartsWith("mods/", StringComparison.OrdinalIgnoreCase))
+            return WorkshopBridge.HasLocalFolder(n.Substring(5).TrimEnd('/')) ? "更新" : "安装";
+        return "安装";
     }
 
     /// <summary>guid → 显示名：套件名单中文名优先，其次链上插件自报名，最后 GUID 尾段（如 modcenter）。</summary>
     private static string PendDisplayName(string guidLower)
     {
         if (SuiteRoster.TryGetByGuid(guidLower, out var re)) return SuiteRoster.DisplayOf(re); // 未安装成员的待生效明细显示名
+        if (WorkshopBridge.TryGet(guidLower, out var we)) return we.Name;
         if (string.Equals(guidLower, ModCenterPlugin.Guid, StringComparison.OrdinalIgnoreCase))
             return Meta.SelfName; // 与 HandleOrderGet 的自身显示名一致
         foreach (var p in LoadedPlugins())
@@ -1232,6 +1274,8 @@ internal static class ConfigBridge
                     parts[1]));
             }
         }
+        foreach (var kv in _wsSessionPending)
+            items.Add((kv.Key, kv.Value.Mod, "toggle", kv.Value.Label, "reboot"));
         sb.Append(",\"items\":[");
         for (var i = 0; i < items.Count; i++)
         {
@@ -1336,7 +1380,8 @@ internal static class ConfigBridge
         foreach (var op in _pendOps)
         {
             if (op.Type != McPending.TypeInstall && op.Type != McPending.TypeReplace
-                && op.Type != McPending.TypeDelete) continue;
+                && op.Type != McPending.TypeDelete && op.Type != McPending.TypeInstallDir
+                && op.Type != McPending.TypeDeleteDir) continue;
             var g = PendRowKeyOf(op.Target);
             if (g != null) set.Add(g);
         }
@@ -1536,6 +1581,11 @@ internal static class ConfigBridge
         foreach (var r in _repoRows)
             if (string.Equals(r.RepoKey, repoKey, StringComparison.OrdinalIgnoreCase)) { row = r; break; }
         if (row == null) { Log("repo upd 拒绝：未知仓键 " + repoKey); return; }
+        if (row.Kind == "workshop" && WorkshopBridge.TryGet(row.Guid, out var wsCur) && wsCur.Source == "workshop")
+        {
+            McToast(row.Name + " 已在 Steam 创意工坊订阅", "info", "由 Steam 自动更新，无需本地重复安装");
+            return;
+        }
         if (!RepoActionable(row, pend, out var why))
         {
             McToast(row.Name + "：现在没有可做的", "info", why);
@@ -1726,14 +1776,27 @@ internal static class ConfigBridge
                     if (!string.Equals(md5, info.Md5, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException($"MD5 校验失败（期望 {info.Md5} 实得 {md5}），暂存已清理");
                     RepoQueue.Enqueue(new RepoUi { Kind = 2, RepoKey = row.RepoKey, Pct = 100, Stage = "unzip" });
-                    var dll = ExtractPluginDll(zipPath);
-                    if (dll == null) throw new InvalidDataException("zip 内未找到 BepInEx/plugins/*.dll（打包布局异常）");
-                    stagedDll = dll;
-                    try { System.IO.File.Delete(zipPath); } catch { } // dll 已暂存，zip 即刻清理
-                    zipPath = null;
-                    RepoQueue.Enqueue(new RepoUi { Kind = 2, RepoKey = row.RepoKey, Pct = 100, Stage = "write" });
-                    RepoQueue.Enqueue(new RepoUi { Kind = 3, RepoKey = row.RepoKey, Ok = true, Row = row, Info = info, Staged = dll });
-                    stagedDll = null; // 已交主线程 AddUpdate 消费（写清单成功后暂存留存=清理器执行语义）
+                    if (string.Equals(row.Kind, "workshop", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!ZipHasModJson(zipPath))
+                            throw new InvalidDataException("zip 内未找到 mod.json（官方创意工坊包结构异常）");
+                        stagedDll = zipPath;
+                        zipPath = null;
+                        RepoQueue.Enqueue(new RepoUi { Kind = 2, RepoKey = row.RepoKey, Pct = 100, Stage = "write" });
+                        RepoQueue.Enqueue(new RepoUi { Kind = 3, RepoKey = row.RepoKey, Ok = true, Row = row, Info = info, Staged = stagedDll });
+                        stagedDll = null;
+                    }
+                    else
+                    {
+                        var dll = ExtractPluginDll(zipPath);
+                        if (dll == null) throw new InvalidDataException("zip 内未找到 BepInEx/plugins/*.dll（打包布局异常）");
+                        stagedDll = dll;
+                        try { System.IO.File.Delete(zipPath); } catch { } // dll 已暂存，zip 即刻清理
+                        zipPath = null;
+                        RepoQueue.Enqueue(new RepoUi { Kind = 2, RepoKey = row.RepoKey, Pct = 100, Stage = "write" });
+                        RepoQueue.Enqueue(new RepoUi { Kind = 3, RepoKey = row.RepoKey, Ok = true, Row = row, Info = info, Staged = dll });
+                        stagedDll = null; // 已交主线程 AddUpdate 消费（写清单成功后暂存留存=清理器执行语义）
+                    }
                 }
                 catch (Exception e)
                 {
@@ -1774,6 +1837,21 @@ internal static class ConfigBridge
         return null;
     }
 
+    /// <summary>校验官方创意工坊 zip 是否包含根级或单层目录内的 mod.json（不解压，只读目录表）。</summary>
+    private static bool ZipHasModJson(string zipPath)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(zipPath);
+        foreach (var e in zip.Entries)
+        {
+            var n = (e.FullName ?? "").Replace('\\', '/').TrimStart('/');
+            if (string.Equals(n, "mod.json", StringComparison.OrdinalIgnoreCase)) return true;
+            var slash = n.IndexOf('/');
+            if (slash > 0 && string.Equals(n.Substring(slash + 1), "mod.json", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>后台队列收割（Pump 主线程）：fetch 完成=换快照+推数据+侧栏徽标快照；
     /// 进度=推 MC_DL；单仓成功=主线程 AddUpdate+快照刷新（可动作徽标消失/底条出现该项）；失败=MC_DL err+toast；
     /// 链收尾=释放串行闸+推数据。</summary>
@@ -1811,17 +1889,24 @@ internal static class ConfigBridge
                 if (ui.Manual && !ui.FetchFailed && !_repoChain)
                 {
                     var pend = RepoPendingGuids();
+                    var wsSnap = WorkshopBridge.Scan();
                     var upd = new UpdatesReady();
                     foreach (var r in ui.Rows)
+                    {
+                        if (r.Kind == "workshop" && wsSnap.TryGetValue(r.Guid, out var we) && we.Source == "workshop")
+                            continue; // Steam 订阅版由 Steam 自动更新，不进批量更新弹窗
                         if (r.State == RepoState.Update && !pend.Contains(r.Guid.ToLowerInvariant())
                             && ui.Infos.ContainsKey(r.RepoKey))
                             upd.Rows.Add(new RepoRowInfo
                             {
                                 Name = r.Name, Status = r.Status, Local = r.Local, Remote = r.Remote,
                                 RepoKey = r.RepoKey, Guid = r.Guid,
+                                Kind = r.Kind == "workshop" ? "ws" : null,
+                                Folder = r.Folder, WorkshopItem = r.WorkshopItem,
                                 Notes = ui.Infos[r.RepoKey].Notes,
                                 Stage = r.Stage,
                             });
+                    }
                     if (upd.Rows.Count > 0) PushEvent(upd.ToJson());
                 }
                 break;
@@ -1842,7 +1927,9 @@ internal static class ConfigBridge
                         // 兜底——HandleUninstDo 已拒绝在链仓，但卸载可能先于链尾落盘；命中则
                         // 丢弃本次下载并清暂存，绝不把 replace 追加在 delete 之后（D2 复活）。
                         RefreshPending(true); // 磁盘意图为准（卸载路径即时落盘）
-                        if (HasDeleteIntentFor(ui.Row.Dll))
+                        var isWs = string.Equals(ui.Row.Kind, "workshop", StringComparison.OrdinalIgnoreCase);
+                        var hasDel = isWs ? HasDeleteDirIntentFor(ui.Row.Folder) : HasDeleteIntentFor(ui.Row.Dll);
+                        if (hasDel)
                         {
                             try { System.IO.File.Delete(ui.Staged); } catch { }
                             Log("repo 下载丢弃：检测到卸载意图 " + ui.Row.RepoKey + "（暂存已清理）");
@@ -1857,7 +1944,8 @@ internal static class ConfigBridge
                             PushRepoData();
                             break;
                         }
-                        PendingWriter.AddUpdate(ui.Row, ui.Info, ui.Staged); // 主线程唯一写者
+                        if (isWs) PendingWriter.AddInstallDir(ui.Row.Folder, ui.Staged, ui.Info.Md5);
+                        else PendingWriter.AddUpdate(ui.Row, ui.Info, ui.Staged); // 主线程唯一写者
                         PushEvent("{\"type\":\"MC_DL\",\"repoKey\":" + JsonW.Str(ui.RepoKey)
                             + ",\"pct\":100,\"stage\":\"ok\"}");
                         McToast(name + " " + to + " 已就绪", "reboot", "重启游戏后自动换上新版");
@@ -1920,7 +2008,12 @@ internal static class ConfigBridge
         {
             RefreshPending(false); // mtime 未变零开销；变了才有新意图
             var pend = RepoPendingGuids();
+            var wsSnap = WorkshopBridge.Scan();
             foreach (var r in _repoRows)
+            {
+                string wsSrc = null;
+                if (r.Kind == "workshop")
+                    wsSrc = wsSnap.TryGetValue(r.Guid, out var we) ? we.Source : (WorkshopBridge.HasLocalFolder(r.Folder) ? "local" : "none");
                 d.Rows.Add(new RepoRowInfo
                 {
                     Name = r.Name, Status = r.Status, Local = r.Local, Remote = r.Remote,
@@ -1930,7 +2023,12 @@ internal static class ConfigBridge
                     HttpStatus = r.HttpStatus, // T16/D：403 限流行内专门提示
                     Notes = _repoInfos.TryGetValue(r.RepoKey, out var ni) ? ni.Notes : null, // v2.2.0：远端发版说明（旧源无 = null）
                     Stage = r.Stage,
+                    Kind = r.Kind == "workshop" ? "ws" : null,
+                    Folder = r.Folder,
+                    WorkshopItem = r.WorkshopItem,
+                    WsSource = wsSrc,
                 });
+            }
             // 终审必修 8：全失败（12 行 Remote 皆 null）或 fetch 异常 → 入口卡"检查失败（点击重试）"；
             // 行级"检查失败"由 Remote=null 渲染，不受影响。
             var allRemoteNull = d.Rows.Count > 0;
@@ -1965,6 +2063,17 @@ internal static class ConfigBridge
         var target = NormOpRel(dllRel);
         foreach (var op in _pendOps)
             if (op.Type == McPending.TypeDelete
+                && string.Equals(NormOpRel(op.Target), target, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    private static bool HasDeleteDirIntentFor(string folder)
+    {
+        if (string.IsNullOrEmpty(folder)) return false;
+        var target = NormOpRel("mods/" + folder);
+        foreach (var op in _pendOps)
+            if (op.Type == McPending.TypeDeleteDir
                 && string.Equals(NormOpRel(op.Target), target, StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
@@ -2297,6 +2406,7 @@ internal static class ConfigBridge
             McToast("面板自身不能卸载", "err", @"想删除请手动删除 BepInEx\plugins\SurvivalLog.ModCenter.dll");
             return;
         }
+        if (TryHandleWsUninst(guid, false)) return;
         var u = BuildUninst(guid);
         if (u == null || string.IsNullOrEmpty(u.DllBaseRel))
         {
@@ -2343,6 +2453,7 @@ internal static class ConfigBridge
             McToast("面板自身不能卸载", "err", @"想删除请手动删除 BepInEx\plugins\SurvivalLog.ModCenter.dll");
             return;
         }
+        if (TryHandleWsUninst(guid, true)) return;
         var u = BuildUninst(guid);
         if (u == null || string.IsNullOrEmpty(u.DllBaseRel))
         {
@@ -2426,6 +2537,61 @@ internal static class ConfigBridge
 
     /// <summary>dll op 目标（BepInEx 根相对 'plugins/…'，与清理器 ResolveRel/待生效清单同口径）。</summary>
     private static string UninstDllOp(UninstInfo u) => "plugins/" + u.DllBaseRel.Replace('\\', '/');
+
+    /// <summary>创意工坊 Mod 本地副本卸载（execute=false 推明细；execute=true 写 delete_dir）。非创意工坊 Mod 返回 false。</summary>
+    private static bool TryHandleWsUninst(string guid, bool execute)
+    {
+        var hasEntry = WorkshopBridge.TryGet(guid, out var we);
+        var folder = WorkshopBridge.LocalFolderOf(guid);
+        if (!hasEntry && string.IsNullOrEmpty(folder)) return false;
+        var name = we?.Name ?? (SuiteRoster.TryGetByGuid(guid, out var re) ? SuiteRoster.DisplayOf(re) : guid);
+        if (string.IsNullOrEmpty(folder))
+        {
+            McToast("由 Steam 创意工坊托管", "info", "请前往 Steam 创意工坊页面取消订阅");
+            return true;
+        }
+        if (!execute)
+        {
+            var sb = new StringBuilder(256);
+            sb.Append("{\"type\":\"MC_UNINST_DATA\",\"guid\":").Append(JsonW.Str(guid))
+              .Append(",\"name\":").Append(JsonW.Str(name))
+              .Append(",\"self\":false,\"ws\":true,\"files\":[")
+              .Append(JsonW.Str("Mods\\" + folder + "\\（整文件夹删除）"))
+              .Append(']');
+            if (we != null && we.OverridesWorkshop)
+                sb.Append(",\"note\":").Append(JsonW.Str("删除本地副本后，下次启动游戏将自动切回你已订阅的 Steam 创意工坊版本。"));
+            sb.Append('}');
+            PushEvent(sb.ToString());
+            return true;
+        }
+        RefreshPending(true);
+        if (_repoChain && _chainGuids.Contains(guid))
+        {
+            McToast("这个 mod 正在下载更新", "info", "等下载完成后再卸载");
+            return true;
+        }
+        if (HasDeleteDirIntentFor(folder))
+        {
+            McToast(name + " 已经在卸载队列里", "info", "重启游戏后删除");
+            return true;
+        }
+        try
+        {
+            PendingWriter.AddDeleteDir(folder);
+            McToast("卸载已备好：" + name, "reboot", "重启游戏后移除 Mods\\" + folder + "\\");
+        }
+        catch (Exception e)
+        {
+            Log("warn ws uninst-do 失败: " + e.Message);
+            McToast("卸载没成功", "err", e.Message);
+        }
+        RefreshPending(true);
+        _pendSig = PendingSig();
+        PushPendingSummary();
+        PushRender(BuildSnapshot().ToJson());
+        PushRepoData();
+        return true;
+    }
 
     /// <summary>op 路径归一（清理器 NormRel 同款：'/'→'\'，OrdinalIgnoreCase 比对用）。</summary>
     private static string NormOpRel(string rel) => (rel ?? "").Trim().Replace('/', '\\');
@@ -2914,6 +3080,15 @@ internal static class ConfigBridge
                         case "MC_RESTART":
                             HandleRestart();
                             break;
+                        case "MC_WS_OPEN":
+                            HandleWsOpen(GetStr(el, "workshopItem"));
+                            break;
+                        case "MC_WS_CONFIRM_SCRIPT":
+                            HandleWsConfirmScript(GetStr(el, "guid"));
+                            break;
+                        case "MC_WS_DEDUP":
+                            TryHandleWsUninst(GetStr(el, "guid"), true);
+                            break;
                         case "MC_EVIDENCE": // 验证辅助（只读）：写证据文件供装机断言（见 DESIGN §6.4）
                             WriteEvidence(GetStr(el, "tag"));
                             break;
@@ -2930,9 +3105,21 @@ internal static class ConfigBridge
 
     private static void HandleSet(string guid, string section, string key, JsonElement el)
     {
+        var raw = el.TryGetProperty("value", out var v) ? RawOf(v) : null;
+        if (string.Equals(section, "settings", StringComparison.OrdinalIgnoreCase) && WorkshopBridge.TryGet(guid, out _))
+        {
+            var cleanKey = key != null && key.StartsWith("settings.", StringComparison.OrdinalIgnoreCase)
+                ? key.Substring("settings.".Length) : key;
+            var (wsOk, wsErr) = WorkshopBridge.SetSetting(guid, cleanKey, raw);
+            var wsDisp = DisplayK("settings", cleanKey);
+            if (wsOk)
+                PushEvent("{\"type\":\"MC_SET_OK\",\"k\":" + JsonW.Str(wsDisp) + ",\"badge\":\"now\"}");
+            else
+                PushEvent("{\"type\":\"MC_SET_FAIL\",\"k\":" + JsonW.Str(wsDisp) + ",\"err\":" + JsonW.Str(wsErr ?? "写入失败") + "}");
+            return;
+        }
         var mm = Resolve(guid);
         var it = mm != null ? FindItem(mm, section, key) : null;
-        var raw = el.TryGetProperty("value", out var v) ? RawOf(v) : null;
         var ok = TrySet(guid, section, key, raw);
         // 任务 14：第三方无登记项——回执 k=展示键（面板 key 发整串 k 已含节前缀，勿重复拼接）、
         // 徽标一律 cfg；任务 15：Tier 1 清单项回执徽标取清单声明（归一面板词汇，缺省 cfg）
@@ -2966,8 +3153,42 @@ internal static class ConfigBridge
     {
         var enabled = el.TryGetProperty("enabled", out var v)
             && (v.ValueKind == JsonValueKind.True || (v.ValueKind == JsonValueKind.String && bool.TryParse(v.GetString(), out var b) && b));
+        if (WorkshopBridge.TryGet(guid, out var we))
+        {
+            var (ok, err) = WorkshopBridge.SetEnabled(guid, enabled);
+            if (ok)
+            {
+                _wsSessionPending[guid] = (we.Name, (enabled ? "启用 " : "停用 ") + we.Name);
+                PushPendingSummary();
+            }
+            else McToast("切换失败", "err", err ?? "写入 mod_state.json 失败");
+            PushRender(BuildSnapshot().ToJson());
+            return;
+        }
         SetModEnabled(guid, enabled);
         PushRender(BuildSnapshot().ToJson()); // 回新快照（左列状态点/横幅即时反映）
+    }
+
+    private static void HandleWsOpen(string workshopItem)
+    {
+        if (WorkshopBridge.OpenWorkshopPage(workshopItem))
+            McToast("已打开 Steam 创意工坊页", "info", "在 Steam 中订阅后重启游戏即可自动加载");
+        else
+            McToast("没法打开创意工坊页", "err", "未找到有效的 Steam 创意工坊条目 ID");
+    }
+
+    private static void HandleWsConfirmScript(string guid)
+    {
+        if (!WorkshopBridge.TryGet(guid, out var we)) { McToast("未找到该创意工坊 Mod", "err", ""); return; }
+        var (ok, err) = WorkshopBridge.ConfirmScript(guid);
+        if (ok)
+        {
+            _wsSessionPending[guid] = (we.Name, "脚本授权 " + we.Name);
+            PushPendingSummary();
+            PushRender(BuildSnapshot().ToJson());
+            McToast("已确认脚本授权：" + we.Name, "reboot", "重启游戏后加载生效");
+        }
+        else McToast("脚本授权未通过", "err", err ?? "请到主菜单官方「Mod 管理」查看详情");
     }
 
     private static string RawOf(JsonElement e) => e.ValueKind switch

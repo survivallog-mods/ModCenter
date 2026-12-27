@@ -126,6 +126,25 @@ internal static class SuiteRoster
     public static string DllOf(RepoClient.UpdateInfo e) =>
         string.IsNullOrEmpty(e.Dll) ? RepoDecision.DllRelOf(e.Mod) : e.Dll;
 
+    /// <summary>该条目是否为官方创意工坊 Mod（suite.json kind == "workshop"）。</summary>
+    public static bool IsWorkshop(RepoClient.UpdateInfo e) =>
+        e != null && string.Equals(e.Kind, "workshop", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>官方创意工坊 Mod 本地目标目录名（显式 folder 优先，缺省取 Mod）。</summary>
+    public static string FolderOf(RepoClient.UpdateInfo e) =>
+        string.IsNullOrEmpty(e?.Folder) ? e?.Mod : e.Folder;
+
+    /// <summary>按本地 Mods 文件夹名反查创意工坊套件行（pending 归属用）。</summary>
+    public static bool TryGetByFolder(string folder, out RepoClient.UpdateInfo e)
+    {
+        e = null;
+        if (_raw == null || string.IsNullOrEmpty(folder)) return false;
+        foreach (var r in _raw)
+            if (IsWorkshop(r) && string.Equals(FolderOf(r), folder, StringComparison.OrdinalIgnoreCase))
+            { e = r; return true; }
+        return false;
+    }
+
     /// <summary>
     /// 读缓存（插件 Load 期主线程调；此时 IL2CPPChainloader 未就绪也不受影响——本口只读文件）。
     /// 任何失败只 warn 不抛，不影响启动。
@@ -206,7 +225,10 @@ internal static class SuiteRoster
                 Name = DisplayOf(e),
                 RepoKey = e.Mod,
                 Guid = guid,
-                Dll = DllOf(e),
+                Dll = IsWorkshop(e) ? null : DllOf(e),
+                Kind = IsWorkshop(e) ? "workshop" : null,
+                Folder = IsWorkshop(e) ? FolderOf(e) : null,
+                WorkshopItem = e.WorkshopItem,
                 Remote = e.Version,
                 Local = localVers != null && localVers.TryGetValue(guid, out var ver) ? ver : null,
                 Stage = e.Stage,
@@ -280,8 +302,12 @@ internal static class SuiteRoster
             if (!first) sb.Append(',');
             first = false;
             sb.Append("{\"mod\":").Append(JsonW.Str(e.Mod));
+            if (!string.IsNullOrEmpty(e.Guid)) sb.Append(",\"guid\":").Append(JsonW.Str(e.Guid));
             if (!string.IsNullOrEmpty(e.Display)) sb.Append(",\"display\":").Append(JsonW.Str(e.Display));
             if (!string.IsNullOrEmpty(e.Summary)) sb.Append(",\"summary\":").Append(JsonW.Str(e.Summary));
+            if (!string.IsNullOrEmpty(e.Kind)) sb.Append(",\"kind\":").Append(JsonW.Str(e.Kind));
+            if (!string.IsNullOrEmpty(e.Folder)) sb.Append(",\"folder\":").Append(JsonW.Str(e.Folder));
+            if (!string.IsNullOrEmpty(e.WorkshopItem)) sb.Append(",\"workshopItem\":").Append(JsonW.Str(e.WorkshopItem));
             if (e.Versions != null)
             {
                 sb.Append(",\"versions\":[");

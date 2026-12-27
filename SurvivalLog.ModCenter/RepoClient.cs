@@ -109,6 +109,9 @@ public static class RepoClient
         public string Display;  // 显示名（缺 null 时面板用仓库名降级）
         public string Summary;  // 一句话简介（缺 null 时面板不显示）
         public string Dll;      // mod 程序集文件名（定位已装 dll 用；缺省走 SuiteRoster.DllOf 约定）
+        public string Kind;     // "workshop" = 官方创意工坊 Mod；null = BepInEx Mod
+        public string Folder;   // 官方创意工坊 Mod 本地目标目录名（<GameRoot>\Mods\<Folder>）
+        public string WorkshopItem; // Steam 创意工坊条目 ID（纯数字串，如 "3858738237"）
         public string Stage;    // "preview" = 预览版；null = 正式版
         public List<VersionInfo> Versions; // v2.5.0：见类注释；null = 旧格式行
     }
@@ -229,6 +232,7 @@ public static class RepoClient
                 Mod = GetStr(m, "mod"),
                 Guid = GetStr(m, "guid"), Display = GetStr(m, "display"),
                 Summary = GetStr(m, "summary"), Dll = GetStr(m, "dll"),
+                Kind = GetStr(m, "kind"), Folder = GetStr(m, "folder"), WorkshopItem = GetStr(m, "workshopItem"),
                 Version = GetStr(m, "version"), Asset = GetStr(m, "asset"),
                 Md5 = GetStr(m, "md5"), Gamekb = GetStr(m, "gamekb"), AssetUrl = GetStr(m, "assetUrl"),
                 Notes = GetStr(m, "notes"),
@@ -290,6 +294,7 @@ public static class RepoClient
         return new UpdateInfo
         {
             Mod = raw.Mod, Display = raw.Display, Summary = raw.Summary, Guid = raw.Guid, Dll = raw.Dll,
+            Kind = raw.Kind, Folder = raw.Folder, WorkshopItem = raw.WorkshopItem,
             Version = pick.Version, Asset = pick.Asset, Md5 = pick.Md5,
             AssetUrl = AssetUrlOf(raw.Mod, pick.Asset),
             Notes = pick.Notes, Stage = pick.Stage, Versions = visible,

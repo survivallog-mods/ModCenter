@@ -87,6 +87,13 @@ public sealed class ModInfo
     public int? Tier;    // 第三方接入档（任务 15）：null/省略 = Tier 0 通用页；1 = 清单定制页（fixture/面板判别）
     public bool? NoToggle; // mcSpec 2（spec 2026-11-15 §1）：清单 enabled:"none" 无总开关——面板行开关锁定态；null/省略不输出
     public string UsageJson; // mcSpec 2：使用说明预序列化 JSON（形状 {"i":..,"secs":[{"h":..,"ls":[..]}]}，JsonW.UsageJsonOf 构造）；null 不输出（panel USAGE 表兜底过渡，阶段 3 退役）
+    public string Kind;        // "ws" = 官方创意工坊 Mod；null = BepInEx Mod
+    public string Author;      // 作者（可选）
+    public string WsSource;    // "local" | "workshop" | "external" | "none"（仅创意工坊 Mod 输出）
+    public bool WsOver;        // true = 本地 Mods/ 副本正在覆盖 Steam 创意工坊订阅
+    public string WorkshopItem; // Steam 创意工坊条目 ID（纯数字串）
+    public string Folder;      // 本地 Mods/<Folder> 目录名
+    public ScriptPendInfo ScriptPend; // 含 Lua 脚本且待安全确认；null 不输出
     public List<GroupInfo> Groups = new();
     public List<OvrInfo> Ovr; // 仅动作加速挂（其他.Overrides 解析结果）；null 不输出该字段
     public List<ActInfo> Acts; // 仅动作加速挂（QuickActionCatalog.txt 动作目录，v2.0.7 面板下拉）；null 不输出（旧 dll 无文件→面板回退 ID 手输）
@@ -111,6 +118,21 @@ public sealed class ModInfo
         if (Standby == true) sb.Append(",\"standby\":true");   // dll 在场未加载（待重启加载）
         if (NoEnable == true) sb.Append(",\"noEnable\":true"); // 停用行不给启用（正式版下的预览版套件 mod）
         if (Tier != null) sb.Append(",\"tier\":").Append(Tier.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.IsNullOrEmpty(Kind)) sb.Append(",\"kind\":").Append(JsonW.Str(Kind));
+        if (!string.IsNullOrEmpty(Author)) sb.Append(",\"author\":").Append(JsonW.Str(Author));
+        if (!string.IsNullOrEmpty(WsSource)) sb.Append(",\"wsSource\":").Append(JsonW.Str(WsSource));
+        if (WsOver) sb.Append(",\"wsOver\":true");
+        if (!string.IsNullOrEmpty(WorkshopItem)) sb.Append(",\"workshopItem\":").Append(JsonW.Str(WorkshopItem));
+        if (!string.IsNullOrEmpty(Folder)) sb.Append(",\"folder\":").Append(JsonW.Str(Folder));
+        if (ScriptPend != null)
+        {
+            sb.Append(",\"scriptPend\":{\"files\":")
+              .Append(ScriptPend.Files.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"api\":").Append(ScriptPend.Api.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"hash\":").Append(JsonW.Str(ScriptPend.Hash ?? ""))
+              .Append(",\"canConfirm\":").Append(ScriptPend.CanConfirm ? "true" : "false")
+              .Append('}');
+        }
         sb.Append(",\"groups\":[");
         for (var i = 0; i < Groups.Count; i++)
         {
@@ -291,6 +313,15 @@ public sealed class BagOvrInfo
     public int H;
 }
 
+/// <summary>官方创意工坊 Lua 脚本待确认摘要（来自 ModScriptConsentVerdict）。</summary>
+public sealed class ScriptPendInfo
+{
+    public int Files;
+    public int Api;
+    public string Hash;
+    public bool CanConfirm;
+}
+
 /// <summary>
 /// 行内图标徽标（v4 三标记体系，作者拍板）：⚠红 18px=确定不可用（L1 严重冲突）、
 /// ⚠橙 15px 小号=其余一切告警（L2 碰撞/L3 叠加/版本不符）、↑黄 18px=仅有新版本；
@@ -341,6 +372,10 @@ public sealed class RepoRowInfo
     public int? HttpStatus; // T16/D：仅 403（GitHub 限流）输出，供行内专门文案
     public string Notes;   // v2.2.0：远端版本发版说明（update.json.notes，CHANGELOG 节原文）；空不输出（旧源无字段，面板降级）
     public string Stage;
+    public string Kind;        // "ws" = 官方创意工坊 Mod；null = BepInEx Mod
+    public string Folder;      // 目标目录名
+    public string WorkshopItem; // Steam 条目 ID
+    public string WsSource;    // "local" | "workshop" | "external" | "none"
 
     internal void Write(StringBuilder sb)
     {
@@ -361,6 +396,10 @@ public sealed class RepoRowInfo
         if (HttpStatus == 403) sb.Append(",\"httpStatus\":403"); // T16/D：GitHub 限流专门提示
         if (!string.IsNullOrEmpty(Notes)) sb.Append(",\"notes\":").Append(JsonW.Str(Notes)); // v2.2.0：JsonW.Str 转义 "/\//换行/制表/控制字符
         if (!string.IsNullOrEmpty(Stage)) sb.Append(",\"stage\":").Append(JsonW.Str(Stage));
+        if (!string.IsNullOrEmpty(Kind)) sb.Append(",\"kind\":").Append(JsonW.Str(Kind));
+        if (!string.IsNullOrEmpty(Folder)) sb.Append(",\"folder\":").Append(JsonW.Str(Folder));
+        if (!string.IsNullOrEmpty(WorkshopItem)) sb.Append(",\"workshopItem\":").Append(JsonW.Str(WorkshopItem));
+        if (!string.IsNullOrEmpty(WsSource)) sb.Append(",\"wsSource\":").Append(JsonW.Str(WsSource));
         sb.Append('}');
     }
 }

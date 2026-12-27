@@ -23,6 +23,8 @@ public static class McPending
     public const string TypeReplace = "replace";
     public const string TypeDisable = "disable";
     public const string TypeEnable = "enable";
+    public const string TypeInstallDir = "install_dir"; // 官方创意工坊 Mod 整目录安装/覆盖（target="mods/<folder>"，staged=zip）
+    public const string TypeDeleteDir = "delete_dir";   // 官方创意工坊 Mod 整目录删除（target="mods/<folder>"）
 
     /// <summary>pending.json 绝对路径：BepInEx 根\ModCenter\pending.json（运行期由 Paths 解析，非编译期常量）。</summary>
     public static readonly string File = Path.Combine(Paths.BepInExRootPath, "ModCenter", "pending.json");

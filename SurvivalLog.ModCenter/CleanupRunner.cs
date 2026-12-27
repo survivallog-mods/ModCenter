@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -482,10 +483,111 @@ public static class CleanupRunner
                 catch (Exception ex) { reason = "改名失败: " + ex.Message; return false; }
             }
 
+            case "install_dir":
+                return ExecuteInstallDir(op, out reason);
+
+            case "delete_dir":
+            {
+                var dir = ResolveModsDir(op.Target);
+                if (dir == null) { reason = "非法 Mods 目录目标: " + op.Target; return false; }
+                if (!Directory.Exists(dir)) { reason = "目标目录不在场(幂等)"; return true; }
+                try { Directory.Delete(dir, true); return true; }
+                catch (Exception ex) { reason = "删除目录失败: " + ex.Message; return false; }
+            }
+
             default:
                 reason = "未知 op 类型: " + op.Type;
                 return false;
         }
+    }
+
+    private static bool ExecuteInstallDir(McPending.Op op, out string reason)
+    {
+        reason = "";
+        var targetDir = ResolveModsDir(op.Target);
+        if (targetDir == null) { reason = "非法 Mods 目录目标: " + op.Target; return false; }
+        if (string.IsNullOrEmpty(op.Md5)) { reason = "缺少 md5"; return false; }
+        var stagedZip = ResolveRel(op.Staged);
+        if (stagedZip == null) { reason = "非法暂存路径: " + op.Staged; return false; }
+        if (!File.Exists(stagedZip)) { reason = "staged zip 不在场: " + op.Staged; return false; }
+        string actual;
+        try { actual = Md5Of(stagedZip); }
+        catch (Exception ex) { reason = "md5 计算失败: " + ex.Message; return false; }
+        if (!string.Equals(actual, op.Md5, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "md5 不匹配: 期望 " + op.Md5 + " 实得 " + actual;
+            return false;
+        }
+        var modsRoot = Path.GetDirectoryName(targetDir);
+        var tmpDir = Path.Combine(modsRoot, "_mc_tmp_" + Path.GetFileName(targetDir));
+        try
+        {
+            Directory.CreateDirectory(modsRoot);
+            if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+            Directory.CreateDirectory(tmpDir);
+            ExtractZipToDir(stagedZip, tmpDir);
+            var sourceDir = UnwrapSingleRootWithModJson(tmpDir);
+            if (!File.Exists(Path.Combine(sourceDir, "mod.json")))
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+                reason = "压缩包缺少根目录 mod.json";
+                return false;
+            }
+            if (Directory.Exists(targetDir)) Directory.Delete(targetDir, true);
+            Directory.Move(sourceDir, targetDir);
+            if (Directory.Exists(tmpDir)) try { Directory.Delete(tmpDir, true); } catch { }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true); } catch { }
+            reason = "整目录解包落盘失败: " + ex.Message;
+            return false;
+        }
+    }
+
+    private static void ExtractZipToDir(string zipPath, string destRoot)
+    {
+        var fullRoot = Path.GetFullPath(destRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        using var zip = ZipFile.OpenRead(zipPath);
+        foreach (var e in zip.Entries)
+        {
+            var rel = (e.FullName ?? "").Replace('\\', '/').TrimStart('/');
+            if (string.IsNullOrEmpty(rel) || rel.EndsWith('/')) continue;
+            var outPath = Path.GetFullPath(Path.Combine(destRoot, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!outPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("zip 条目越界: " + e.FullName);
+            var parent = Path.GetDirectoryName(outPath);
+            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+            using var src = e.Open();
+            using var dst = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536);
+            src.CopyTo(dst);
+        }
+    }
+
+    private static string UnwrapSingleRootWithModJson(string tmpDir)
+    {
+        if (File.Exists(Path.Combine(tmpDir, "mod.json"))) return tmpDir;
+        var dirs = Directory.GetDirectories(tmpDir);
+        var files = Directory.GetFiles(tmpDir);
+        if (dirs.Length == 1 && files.Length == 0 && File.Exists(Path.Combine(dirs[0], "mod.json")))
+            return dirs[0];
+        return tmpDir;
+    }
+
+    /// <summary>官方 Mods 目录目标解析：仅允许 <c>mods/&lt;单层文件夹名&gt;</c>，禁越界、禁子路径、禁下划线/点开头（保护 _Guide）。</summary>
+    private static string ResolveModsDir(string rel)
+    {
+        if (string.IsNullOrWhiteSpace(rel)) return null;
+        var n = rel.Trim().Replace('\\', '/');
+        if (!n.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)) return null;
+        var folder = n.Substring(5).TrimEnd('/');
+        if (folder.Length == 0 || folder.IndexOf('/') >= 0 || folder.IndexOf(':') >= 0
+            || folder.Contains("..") || folder[0] == '_' || folder[0] == '.')
+            return null;
+        var gameRoot = Path.GetDirectoryName(Paths.BepInExRootPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrEmpty(gameRoot)) return null;
+        return Path.Combine(gameRoot, "Mods", folder);
     }
 
     // ==================== T16：自卸载墓碑 / 自更新预置（壳的接口） ====================

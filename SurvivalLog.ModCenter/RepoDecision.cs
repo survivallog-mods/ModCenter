@@ -34,6 +34,9 @@ public sealed class RepoRow
     public string KbWhy;   // v2.2.0 gamekb 门退役：恒空（同上）
     public int? HttpStatus; // T16/D：本轮 fetch 的 HTTP 状态（403=GitHub 限流；面板专门提示）
     public string Dll;      // v2.4.0：安装/替换目标 dll 的 BepInEx 根相对路径（名单 dll 字段经 SuiteRoster.DllOf 归一；null = 旧路径行，消费方回退 DllRelOf）
+    public string Kind;     // "workshop" = 官方创意工坊 Mod；null = BepInEx Mod
+    public string Folder;   // 官方创意工坊 Mod 本地目标目录名（<GameRoot>\Mods\<Folder>）
+    public string WorkshopItem; // Steam 创意工坊条目 ID
     public string Stage;
 
     /// <summary>面板态字符串（控制器裁定 2 固定口径，小写）。</summary>
@@ -81,6 +84,7 @@ public static class RepoDecision
             var v = kv.Value?.Metadata?.Version;
             if (v != null) map[kv.Key] = v.ToString();
         }
+        WorkshopBridge.CaptureLocalVersions(map);
         return map;
     }
 
@@ -204,6 +208,38 @@ public static class PendingWriter
         if (!string.IsNullOrEmpty(cfgRel))
             add.Add(new McPending.Op { Type = McPending.TypeDelete, Target = cfgRel });
         AppendOps(McPending.File, add);
+    }
+
+    /// <summary>官方创意工坊 Mod 整目录安装/覆盖意图：stagedZipAbsPath 位于 staging，重启前由 CleanupRunner 校验并整目录解压至 Mods/&lt;folder&gt;/。</summary>
+    public static void AddInstallDir(string folderName, string stagedZipAbsPath, string md5)
+    {
+        if (string.IsNullOrEmpty(folderName)) throw new ArgumentException("folderName 为空", nameof(folderName));
+        if (string.IsNullOrEmpty(stagedZipAbsPath) || !File.Exists(stagedZipAbsPath))
+            throw new ArgumentException("staged zip 不在场: " + stagedZipAbsPath, nameof(stagedZipAbsPath));
+        AppendOps(McPending.File, new List<McPending.Op>
+        {
+            new()
+            {
+                Type = McPending.TypeInstallDir,
+                Target = "mods/" + folderName.Trim().Trim('/', '\\'),
+                Staged = ToRel(stagedZipAbsPath),
+                Md5 = string.IsNullOrEmpty(md5) ? RepoClient.Md5Of(stagedZipAbsPath) : md5,
+            },
+        });
+    }
+
+    /// <summary>官方创意工坊 Mod 整目录删除意图：重启前由 CleanupRunner 删除 Mods/&lt;folder&gt;/。</summary>
+    public static void AddDeleteDir(string folderName)
+    {
+        if (string.IsNullOrEmpty(folderName)) throw new ArgumentException("folderName 为空", nameof(folderName));
+        AppendOps(McPending.File, new List<McPending.Op>
+        {
+            new()
+            {
+                Type = McPending.TypeDeleteDir,
+                Target = "mods/" + folderName.Trim().Trim('/', '\\'),
+            },
+        });
     }
 
     /// <summary>顺序覆盖（T9）：ops 原样保留（不读不改），order 整体替换。</summary>
