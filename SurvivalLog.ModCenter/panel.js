@@ -266,8 +266,8 @@
     + '#__mc_overlay .__mc-bn-ws{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.26);color:#bae6fd;}'
     + '#__mc_overlay .__mc-bn-ws .__mc-banner-ic,#__mc_overlay .__mc-bn-ws .__mc-banner-tt{color:var(--mc-ws);}'
     /* 分组卡片（保留 __mc-grp 类名兼容） */
-    + '#__mc_overlay .__mc-grp,#__mc_overlay .__mc-maint{background:var(--mc-card);border:1px solid var(--mc-line);border-radius:12px;overflow:hidden;}'
-    + '#__mc_overlay .__mc-card-hd{display:flex;align-items:center;gap:8px;padding:11px 16px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--mc-line);}'
+    + '#__mc_overlay .__mc-grp,#__mc_overlay .__mc-maint{background:var(--mc-card);border:1px solid var(--mc-line);border-radius:12px;}'
+    + '#__mc_overlay .__mc-card-hd{display:flex;align-items:center;gap:8px;padding:11px 16px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--mc-line);border-radius:11px 11px 0 0;}'
     + '#__mc_overlay .__mc-card-hd::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--mc-amber);flex-shrink:0;}'
     + '#__mc_overlay .__mc-card-hd h3{font-size:13px;font-weight:600;color:var(--mc-tx-1);letter-spacing:.4px;}'
     + '#__mc_overlay .__mc-card-hd .__mc-hd-tag{margin-left:auto;font-size:11px;color:var(--mc-tx-3);}'
@@ -315,7 +315,7 @@
     + '#__mc_overlay .__mc-ovr-dd-btn:hover{border-color:var(--mc-amber-bd);}'
     + '#__mc_overlay .__mc-ovr-dd-btn.__mc-ovr-dd-ph{color:var(--mc-tx-3);}'
     + '#__mc_overlay .__mc-ovr-dd-caret{color:var(--mc-tx-3);font-size:11px;flex-shrink:0;}'
-    + '#__mc_overlay .__mc-ovr-dd-pop{position:absolute;top:calc(100% + 4px);left:0;z-index:12;min-width:100%;width:270px;max-height:280px;overflow:auto;background:#141822;border:1px solid var(--mc-line-2);border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.72);padding:5px;}'
+    + '#__mc_overlay .__mc-ovr-dd-pop{position:absolute;top:calc(100% + 4px);left:0;z-index:8;min-width:100%;width:270px;max-height:280px;overflow:auto;background:#141822;border:1px solid var(--mc-line-2);border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.72);padding:5px;}'
     + '#__mc_overlay .__mc-ovr-dd-pop.__mc-ovr-dd-up{top:auto;bottom:calc(100% + 4px);}'
     + '#__mc_overlay .__mc-ovr-dd-pop::-webkit-scrollbar{width:7px;}'
     + '#__mc_overlay .__mc-ovr-dd-pop::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px;}'
@@ -1258,21 +1258,25 @@
   function closeAllOvrDd() {
     if (!S.cfg) return;
     var pops = S.cfg.querySelectorAll('.__mc-ovr-dd-pop');
-    for (var i = 0; i < pops.length; i++) { pops[i].hidden = true; pops[i].innerHTML = ''; }
+    for (var i = 0; i < pops.length; i++) { pops[i].hidden = true; pops[i].innerHTML = ''; pops[i].style.maxHeight = ''; }
     if (ST.cfgStale) setTimeout(flushCfgStale, 0); // 稍后补渲：本次点击若随即又开下拉，补渲时会让开
   }
   /* 欠的右区重渲补上（见 renderCfg）：下拉全关着才补——仍开着说明用户正在用，继续等。 */
   function flushCfgStale() {
     if (ST.cfgStale && S.cfg && !S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden])')) renderCfg();
   }
-  /* 弹层方向：dd 下方到滚动容器（S.cfg）底边空间 <300px → 向上弹（尾行恒在底部必命中） */
+  /* 弹层方向与可视高度：下方空间 <300px 且上方更大 → 向上弹；不足 280px 时钳制 maxHeight 防被滚动容器裁切 */
   function ovrDdPlace(widget) {
     var pop = widget.querySelector('.__mc-ovr-dd-pop');
     var host = S.cfg || document.querySelector('#__mc_overlay');
     if (!pop || !host) return;
-    var below = host.getBoundingClientRect().bottom - widget.getBoundingClientRect().bottom;
-    if (below < 300) pop.classList.add('__mc-ovr-dd-up');
+    var hr = host.getBoundingClientRect(), wr = widget.getBoundingClientRect();
+    var below = hr.bottom - wr.bottom, above = wr.top - hr.top;
+    var up = below < 300 && above > below;
+    if (up) pop.classList.add('__mc-ovr-dd-up');
     else pop.classList.remove('__mc-ovr-dd-up');
+    var avail = Math.floor((up ? above : below) - 12);
+    pop.style.maxHeight = (avail > 0 && avail < 280) ? Math.max(120, avail) + 'px' : '';
   }
   /* 第 1 级：类型列表（现算各组数量） */
   function ovrDdShowLv1(widget, m) {
