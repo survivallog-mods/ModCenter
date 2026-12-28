@@ -244,11 +244,12 @@ internal static class ConfigBridge
                     var gi = new GroupInfo { Title = mg.Title };
                     foreach (var it in mg.Items)
                     {
-                        var ii = BuildItem(cfg, it);
+                        var ii = BuildItem(cfg, it, mm.Trees);
                         if (ii != null) gi.Items.Add(ii); // mcSpec 2：RequireEntry 项 entry 缺失 → 隐藏（spec §3 无兜底→隐藏）
                     }
                     mi.Groups.Add(gi);
                 }
+                mi.Trees = TreeManifest.CollectReferencedTrees(mi, mm.Trees);
                 if (mm.OvrHost != null) mi.Ovr = ReadOvr(cfg, mm.OvrHost);
                 if (mm.OvrHost != null) mi.Acts = ActionCatalog.Load(); // v2.0.7：动作目录（QuickAction 产出单源；缺文件=null 不输出→面板回退 ID 手输）
                 if (mm.BagOvrHost != null) mi.BagOvr = ReadBagOvr(cfg, mm.BagOvrHost);
@@ -451,7 +452,7 @@ internal static class ConfigBridge
 
     // ============ 快照细节 ============
 
-    private static ItemInfo BuildItem(ConfigFile cfg, MetaItem it)
+    private static ItemInfo BuildItem(ConfigFile cfg, MetaItem it, Dictionary<string, List<TreeNodeInfo>> modTrees = null)
     {
         var e1 = cfg != null ? Entry(cfg, it.Section, it.WKeys[0]) : null;
         if (it.RequireEntry && e1 == null) return null; // mcSpec 2 清单项无 type+def 兜底：entry 缺失即隐藏（spec §3）
@@ -477,6 +478,7 @@ internal static class ConfigBridge
         if (ii.T == "sel" && ii.Opts == null && e1 != null && e1.SettingType == typeof(string)) ii.T = "str";
         // 不常用柜子清单（2026-11-15）：Type=ucb 元数据直通面板（下拉行渲染），值照常走 V 整串读写
         if (string.Equals(it.Type, "ucb", StringComparison.Ordinal)) ii.T = "ucb";
+        TreeManifest.ApplyTreeItem(ii, it, e1?.SettingType, modTrees, Log);
         ii.Note = it.Note ?? (it.Linked ? LinkedNote(cfg, it) : null);
         return ii;
     }
@@ -878,8 +880,9 @@ internal static class ConfigBridge
         catch { return null; }
     }
 
-    /// <summary>guid 或短名解析（完整 GUID / En=仓键 / GUID 尾段，大小写不敏感；'RobotSpeed'、
-    /// 'robotspeed' 均可；v2.4.0 名单单源——只查 SuiteRoster，未就绪=null 落第三方路由）。</summary>
+    /// <summary>guid 或短名解析（完整 GUID / En=仓键 / 插件名 / GUID 尾段，大小写不敏感；与
+    /// <see cref="EnumeratePageMods"/> 同源：先查 SuiteRoster，再补 DevChannel 本机开发 mod 与
+    /// 名单未就绪时的自报套件 mod，避免读写口径分叉误落第三方路由）。</summary>
     private static MetaMod Resolve(string guidOrName)
     {
         if (string.IsNullOrEmpty(guidOrName)) return null;
@@ -887,12 +890,54 @@ internal static class ConfigBridge
         {
             if (e == null || string.IsNullOrEmpty(e.Mod)) continue;
             var guid = SuiteRoster.GuidOf(e);
-            if (string.Equals(guid, guidOrName, StringComparison.OrdinalIgnoreCase)) return EffectiveOf(RosterBase(e));
-            if (string.Equals(e.Mod, guidOrName, StringComparison.OrdinalIgnoreCase)) return EffectiveOf(RosterBase(e));
-            var tail = guid.Substring(guid.LastIndexOf('.') + 1);
-            if (string.Equals(tail, guidOrName, StringComparison.OrdinalIgnoreCase)) return EffectiveOf(RosterBase(e));
+            if (MatchesModKey(guid, e.Mod, null, guidOrName)) return EffectiveOf(RosterBase(e));
         }
+        if (PreviewChannel.DevChannel)
+            foreach (var info in LoadedPlugins())
+            {
+                var md = info?.Metadata;
+                if (md == null || string.IsNullOrEmpty(md.GUID) || info.Instance == null) continue;
+                if (!IsDevMod(md.GUID, md.Name)) continue;
+                var man = ThirdParty.ManifestOf(info);
+                var en = string.IsNullOrEmpty(man?.En) ? md.Name : man.En;
+                if (!MatchesModKey(md.GUID, en, md.Name, guidOrName)) continue;
+                return EffectiveOf(new MetaMod
+                {
+                    Guid = md.GUID,
+                    Name = string.IsNullOrEmpty(man?.Display) ? md.Name : man.Display,
+                    En = en,
+                    Desc = man?.Summary ?? "",
+                    Dev = true,
+                });
+            }
+        if (!SuiteRoster.Ready)
+            foreach (var info in LoadedPlugins())
+            {
+                var md = info?.Metadata;
+                if (md == null || string.IsNullOrEmpty(md.GUID) || info.Instance == null) continue;
+                if (string.Equals(md.GUID, ModCenterPlugin.Guid, StringComparison.OrdinalIgnoreCase)) continue;
+                if (IsProbeName(md.Name) || !ThirdParty.DeclaresSuite(info)) continue;
+                var man = ThirdParty.ManifestOf(info);
+                var en = string.IsNullOrEmpty(man?.En) ? md.Name : man.En;
+                if (!MatchesModKey(md.GUID, en, md.Name, guidOrName)) continue;
+                return EffectiveOf(new MetaMod
+                {
+                    Guid = md.GUID,
+                    Name = string.IsNullOrEmpty(man?.Display) ? md.Name : man.Display,
+                    En = en,
+                    Desc = man?.Summary ?? "",
+                });
+            }
         return null;
+    }
+
+    private static bool MatchesModKey(string guid, string en, string plugName, string target)
+    {
+        if (string.Equals(guid, target, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(en) && string.Equals(en, target, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(plugName) && string.Equals(plugName, target, StringComparison.OrdinalIgnoreCase)) return true;
+        var tail = guid.Substring(guid.LastIndexOf('.') + 1);
+        return string.Equals(tail, target, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>名单条目 → 合成基线 MetaMod（在链走清单投影的入口；未安装时仅供路由键）。</summary>
@@ -1338,6 +1383,7 @@ internal static class ConfigBridge
         _pendSig = PendingSig();
         PushRender(BuildSnapshot().ToJson()); // 待生效徽标同拍消失（BuildSnapshot 内部再强制重读）
         PushPendingSummary();                 // 底条隐藏（n=0 且无 applied）
+        PushRepoData();
         McToast("已撤销更新/卸载/排序", "now",
             _cfgTouched.Count > 0 ? "参数修改不回滚——如需改回请在面板再手动调整" : "什么都没变；加载顺序也恢复默认");
     }
@@ -1422,6 +1468,13 @@ internal static class ConfigBridge
     private static void HandleRepoGet(bool force)
     {
         if (_repoFetching) { PushRepoData(); return; }
+        if (!force && SuiteRoster.AutoCheckInCooldown)
+        {
+            if (HydrateRepoFromCache())
+                PushRender(BuildSnapshot().ToJson());
+            PushRepoData();
+            return;
+        }
         if (_repoRows != null)
         {
             var age = NowMs - _repoLastCheck;
@@ -1439,6 +1492,17 @@ internal static class ConfigBridge
             }
         }
         StartRepoFetch(force); // force=手动（MC_CHK）→ manual=true；预检 HandleRepoGet(false) → false
+    }
+
+    private static bool HydrateRepoFromCache()
+    {
+        if (_repoRows != null || !SuiteRoster.Ready) return false;
+        RebuildRepoRows();
+        _repoLastCheck = SuiteRoster.LastCheckAt;
+        _repoFetchError = null;
+        var mins = Math.Max(0, (NowMs - SuiteRoster.LastCheckAt) / 60000);
+        Log($"repo 启动检查静默跳过（距上次检查 {mins} 分钟 < 6 小时），使用本地缓存 {SuiteRoster.Entries.Count} 行");
+        return true;
     }
 
     /// <summary>最近一轮是否全失败（12 行 Remote 皆 null 或 fetch 异常）——入口卡重试判定（必修 8）。</summary>
@@ -1864,10 +1928,17 @@ internal static class ConfigBridge
                 // v2.4.0：成功轮先整体替换名单缓存（Apply 落 suite-cache.json）；
                 // 失败轮（FetchFailed）传 null 不覆盖——保留旧缓存等下次成功。
                 // 指纹未变轮（Unchanged）名单没动，同样不 Apply——全量计时不该被它续上。
-                if (!ui.FetchFailed && !ui.Unchanged)
+                if (!ui.FetchFailed)
                 {
-                    SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash, ui.Md5, ui.RawBytes);
-                    VersionCatalog.Clear(); // 名单换新：新格式行的版本列表随之变化，台账按需重建
+                    if (!ui.Unchanged)
+                    {
+                        SuiteRoster.Apply(ui.Entries, ui.PreviewKeyHash, ui.Md5, ui.RawBytes);
+                        VersionCatalog.Clear(); // 名单换新：新格式行的版本列表随之变化，台账按需重建
+                    }
+                    else
+                    {
+                        SuiteRoster.MarkChecked();
+                    }
                 }
                 ui.Rows = RepoDecision.Build(SuiteRoster.BuildRows(SuiteRoster.Entries, RepoDecision.CaptureLocalVersions()));
                 ui.Infos = new Dictionary<string, RepoClient.UpdateInfo>(StringComparer.Ordinal);
@@ -2005,6 +2076,7 @@ internal static class ConfigBridge
             Checking = _repoFetching,
             Mirror = string.IsNullOrEmpty(ModCenterPlugin.NetworkMirrorPrefix?.Value) ? "直连" : "镜像",
         };
+        var updCount = 0;
         if (_repoRows != null)
         {
             RefreshPending(false); // mtime 未变零开销；变了才有新意图
@@ -2015,12 +2087,15 @@ internal static class ConfigBridge
                 string wsSrc = null;
                 if (r.Kind == "workshop")
                     wsSrc = wsSnap.TryGetValue(r.Guid, out var we) ? we.Source : (WorkshopBridge.HasLocalFolder(r.Folder) ? "local" : "none");
+                var isPend = pend.Contains(r.Guid.ToLowerInvariant());
+                if (r.State == RepoState.Update && !string.IsNullOrEmpty(r.Remote) && !isPend && wsSrc != "workshop")
+                    updCount++;
                 d.Rows.Add(new RepoRowInfo
                 {
                     Name = r.Name, Status = r.Status, Local = r.Local, Remote = r.Remote,
                     Why = r.Why, RepoKey = r.RepoKey, Guid = r.Guid, Gamekb = r.Gamekb,
                     VerNote = r.VerNote, Kbw = r.Kbw, KbWhy = r.KbWhy,
-                    Pending = pend.Contains(r.Guid.ToLowerInvariant()),
+                    Pending = isPend,
                     HttpStatus = r.HttpStatus, // T16/D：403 限流行内专门提示
                     Notes = _repoInfos.TryGetValue(r.RepoKey, out var ni) ? ni.Notes : null, // v2.2.0：远端发版说明（旧源无 = null）
                     Stage = r.Stage,
@@ -2037,6 +2112,7 @@ internal static class ConfigBridge
                 if (!string.IsNullOrEmpty(r.Remote)) { allRemoteNull = false; break; }
             d.FailAll = allRemoteNull;
         }
+        MenuEntryInjector.SetUpdateCount(updCount);
         if (_repoFetchError != null) d.FailAll = true; // 首轮 fetch 异常（_repoRows 仍 null）也要暴露失败态
         if (_dlKey != null) { d.DlKey = _dlKey; d.DlPct = _dlPct; d.DlStage = _dlStage; }
         PushEvent(d.ToJson());
@@ -2956,6 +3032,7 @@ internal static class ConfigBridge
                 {
                     _pendSig = sig;
                     PushPendingSummary();
+                    if (_repoRows != null) PushRepoData();
                 }
             }
             // v2 任务 8：仓库后台队列收割（fetch 完成/下载进度/单仓结果/链收尾 → 推送或落 pending）
@@ -2993,6 +3070,8 @@ internal static class ConfigBridge
                     {
                         case "MC_OPEN":
                             FocusTick.NotifyOpen(); // 任务 8：面板开⇒键盘门交给网页（FocusTick 0.3s 沿触发）
+                            if (!_repoFetching && SuiteRoster.AutoCheckInCooldown)
+                                HydrateRepoFromCache();
                             // v2 任务 12 改口径（作者拍板）：打开不再扫不查——L2 碰撞与仓库更新
                             // 均由启动 +10s 预检跑一轮（Pump 内 _bootDone），此处只推最近结果；
                             // 手动重扫=MC_SCAN、手动检查更新=头部按钮（60 秒冷却）。

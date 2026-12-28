@@ -14,6 +14,7 @@ internal sealed class MetaMod
     public List<MetaGroup> Groups = new();
     public MetaItem OvrHost; // ovr 清单宿主项（动作加速 其他.Overrides；不进 groups items，可写）
     public MetaItem BagOvrHost = null; // bagOvr 清单宿主项（柜子容量 个性化 Global.BagOverrides，T20；不进 groups items，可写。2026-11-07 CabinetSize 退役后暂无使用者，字段保留兼容 ConfigBridge/panel.js 数据契约）
+    public Dictionary<string, List<TreeNodeInfo>> Trees; // mcSpec 3：treeSelect 复用树池
 
     // 启停键（任务 13）：该 mod 总开关在【其自己 cfg】里的真实节/键——SetModEnabled 直写
     // 此 entry（默认 General:Enabled，与 T9-T12 九 mod 的 Bind 一致；清单 enabled 覆盖）。
@@ -48,6 +49,12 @@ internal sealed class MetaItem
     // ---- mcSpec 2 投影专用（spec 2026-11-15 §1/§3；合成基线不赋值，默认值即旧行为） ----
     public bool RequireEntry; // 清单项无 type+def 兜底：entry 缺失时快照隐藏该项（spec §3"无兜底→隐藏"；false=照旧展示）
     public List<ItemInfo.CabInfo> Cabs; // 清单 cabs 透传（ucb 下拉数据源→快照 ItemInfo.Cabs）；null 不透传
+    public string TreeRef;
+    public List<TreeNodeInfo> Tree;
+    public bool Multiple = true;
+    public string EmptyLabel;
+    public string Sep;
+    public bool Searchable = true;
 
     public bool Linked => WriteKeys != null && WriteKeys.Length > 1;
 

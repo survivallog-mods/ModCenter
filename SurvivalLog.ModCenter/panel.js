@@ -333,6 +333,62 @@
     + '#__mc_overlay .__mc-del svg{width:13px;height:13px;}'
     + '#__mc_overlay .__mc-del:hover{border-color:var(--mc-red-bd);background:var(--mc-red-bg);color:var(--mc-red);}'
     + '#__mc_overlay .__mc-ovr-empty{padding:12px 0;font-size:12.5px;color:var(--mc-tx-3);line-height:1.65;}'
+    /* mcSpec 3：treeSelect 多层级下拉选择 */
+    + '#__mc_overlay .__mc-ts-dd{position:relative;width:100%;min-width:0;}'
+    + '#__mc_overlay .__mc-ts-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--mc-input);border:1px solid var(--mc-line-2);color:var(--mc-tx-1);border-radius:7px;padding:6px 10px;font-size:12.5px;cursor:pointer;font-family:inherit;text-align:left;transition:border-color .15s,box-shadow .15s;}'
+    + '#__mc_overlay .__mc-ts-btn:hover,#__mc_overlay .__mc-ts-btn.__mc-ts-open{border-color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-ts-btn.__mc-ts-open{box-shadow:0 0 0 2px rgba(232,163,61,.18);}'
+    + '#__mc_overlay .__mc-ts-btn.__mc-ts-ph{color:var(--mc-tx-3);}'
+    + '#__mc_overlay .__mc-ts-btn-tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
+    + '#__mc_overlay .__mc-ts-caret{color:var(--mc-tx-3);font-size:11px;flex-shrink:0;}'
+    + '#__mc_overlay .__mc-ts-pop{position:absolute;top:calc(100% + 4px);right:0;left:auto;z-index:10;width:460px;max-width:min(460px,72vw);max-height:460px;display:flex;flex-direction:column;background:#141822;border:1px solid var(--mc-line-2);border-radius:11px;box-shadow:0 18px 48px rgba(0,0,0,.78);overflow:hidden;}'
+    + '#__mc_overlay .__mc-ts-pop[hidden]{display:none;}'
+    + '#__mc_overlay .__mc-ts-pop.__mc-ts-up{top:auto;bottom:calc(100% + 4px);}'
+    + '#__mc_overlay .__mc-ts-head{flex-shrink:0;background:#171c28;border-bottom:1px solid var(--mc-line);padding:8px 10px;display:flex;flex-direction:column;gap:7px;}'
+    + '#__mc_overlay .__mc-ts-tools{display:flex;align-items:center;gap:6px;}'
+    + '#__mc_overlay .__mc-ts-search{flex:1;min-width:0;background:var(--mc-input);border:1px solid var(--mc-line-2);color:var(--mc-tx-1);border-radius:6px;padding:5px 9px;font-size:12px;font-family:inherit;outline:none;}'
+    + '#__mc_overlay .__mc-ts-search:focus{border-color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-ts-tbtn{flex-shrink:0;background:rgba(255,255,255,.04);border:1px solid var(--mc-line-2);color:var(--mc-tx-2);border-radius:6px;padding:4px 9px;font-size:11.5px;cursor:pointer;font-family:inherit;line-height:1.3;}'
+    + '#__mc_overlay .__mc-ts-tbtn:hover{border-color:var(--mc-amber-bd);color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-ts-tbtn.__mc-ts-done{background:var(--mc-amber);border-color:var(--mc-amber);color:#12151d;font-weight:600;}'
+    + '#__mc_overlay .__mc-ts-tbtn.__mc-ts-done:hover{filter:brightness(1.07);}'
+    + '#__mc_overlay .__mc-ts-selbar{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11.5px;color:var(--mc-tx-3);line-height:1.45;}'
+    + '#__mc_overlay .__mc-ts-seltx{color:var(--mc-amber-hi);word-break:break-word;}'
+    + '#__mc_overlay .__mc-ts-chip-x{display:inline-flex;align-items:center;gap:4px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.35);color:#fca5a5;border-radius:5px;padding:1px 6px;font-size:11px;cursor:pointer;font-family:Consolas,monospace;}'
+    + '#__mc_overlay .__mc-ts-chip-x:hover{background:rgba(248,113,113,.24);}'
+    + '#__mc_overlay .__mc-ts-body{flex:1;min-height:0;overflow-y:auto;padding:8px 10px 10px;display:flex;flex-direction:column;gap:8px;}'
+    + '#__mc_overlay .__mc-ts-body>*{flex-shrink:0;}'
+    + '#__mc_overlay .__mc-ts-body::-webkit-scrollbar{width:7px;}'
+    + '#__mc_overlay .__mc-ts-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px;}'
+    + '#__mc_overlay .__mc-ts-grp{background:rgba(255,255,255,.022);border:1px solid var(--mc-line);border-radius:9px;overflow:hidden;}'
+    + '#__mc_overlay .__mc-ts-ghd{display:flex;align-items:center;gap:6px;padding:7px 9px;background:rgba(255,255,255,.025);border-bottom:1px solid var(--mc-line);}'
+    + '#__mc_overlay .__mc-ts-grp.__mc-ts-col .__mc-ts-ghd{border-bottom:0;}'
+    + '#__mc_overlay .__mc-ts-grp.__mc-ts-col .__mc-ts-gbd{display:none;}'
+    + '#__mc_overlay .__mc-ts-gchk{width:17px;height:17px;border-radius:4px;border:1.5px solid var(--mc-line-2);background:var(--mc-input);color:#12151d;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;padding:0;line-height:1;}'
+    + '#__mc_overlay .__mc-ts-gchk:hover{border-color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-ts-gchk.__mc-ts-chk,#__mc_overlay .__mc-ts-gchk.__mc-ts-ind{background:var(--mc-amber);border-color:var(--mc-amber);color:#12151d;}'
+    + '#__mc_overlay .__mc-ts-gchk.__mc-ts-dis{opacity:.38;cursor:not-allowed;}'
+    + '#__mc_overlay .__mc-ts-gtog{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:transparent;border:0;color:var(--mc-tx-1);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;text-align:left;padding:1px 0;}'
+    + '#__mc_overlay .__mc-ts-gtog:hover{color:var(--mc-amber-hi);}'
+    + '#__mc_overlay .__mc-ts-gcnt{margin-left:auto;font-size:11px;font-weight:500;color:var(--mc-tx-3);font-family:Consolas,monospace;flex-shrink:0;}'
+    + '#__mc_overlay .__mc-ts-gcnt.__mc-ts-gcnt-on{color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-ts-gchev{font-size:10px;color:var(--mc-tx-3);flex-shrink:0;width:12px;text-align:center;}'
+    + '#__mc_overlay .__mc-ts-gpick{flex-shrink:0;background:rgba(255,255,255,.04);border:1px solid var(--mc-line-2);color:var(--mc-tx-2);border-radius:5px;padding:2px 7px;font-size:11px;cursor:pointer;font-family:inherit;}'
+    + '#__mc_overlay .__mc-ts-gpick:hover,#__mc_overlay .__mc-ts-gpick.__mc-ts-on{border-color:var(--mc-amber);background:var(--mc-amber-bg);color:var(--mc-amber-hi);}'
+    + '#__mc_overlay .__mc-ts-gbd{padding:8px 9px;display:flex;flex-direction:column;gap:8px;}'
+    + '#__mc_overlay .__mc-ts-hint{font-size:11.5px;color:var(--mc-amber-hi);background:rgba(232,163,61,.1);border:1px solid rgba(232,163,61,.26);border-radius:6px;padding:5px 8px;line-height:1.45;}'
+    + '#__mc_overlay .__mc-ts-sub{display:flex;flex-direction:column;gap:5px;}'
+    + '#__mc_overlay .__mc-ts-subhd{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;color:var(--mc-tx-3);}'
+    + '#__mc_overlay .__mc-ts-grid{display:grid;grid-template-columns:repeat(var(--mc-cols,4),minmax(0,1fr));gap:5px;}'
+    + '#__mc_overlay .__mc-ts-opt{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 7px;border-radius:6px;border:1px solid var(--mc-line);background:rgba(255,255,255,.025);color:var(--mc-tx-2);font-size:12px;cursor:pointer;font-family:inherit;text-align:left;transition:border-color .12s,background .12s,color .12s;}'
+    + '#__mc_overlay .__mc-ts-opt:hover:not(:disabled){border-color:var(--mc-amber-bd);color:var(--mc-tx-1);background:rgba(255,255,255,.05);}'
+    + '#__mc_overlay .__mc-ts-opt.__mc-ts-on{border-color:var(--mc-amber);background:var(--mc-amber-bg);color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-ts-opt.__mc-ts-dis,#__mc_overlay .__mc-ts-opt:disabled{opacity:.38;cursor:not-allowed;}'
+    + '#__mc_overlay .__mc-ts-box{width:14px;height:14px;border-radius:3px;border:1.5px solid var(--mc-line-2);background:var(--mc-input);display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;color:#12151d;line-height:1;}'
+    + '#__mc_overlay .__mc-ts-opt.__mc-ts-on .__mc-ts-box{background:var(--mc-amber);border-color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-ts-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}'
+    + '#__mc_overlay .__mc-ts-olb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}'
+    + '#__mc_overlay .__mc-ts-empty{padding:16px 8px;text-align:center;font-size:12px;color:var(--mc-tx-3);}'
     /* 滑条与输入控件 */
     + '#__mc_overlay input[type=range]{-webkit-appearance:none;appearance:none;flex:1;background:transparent;height:18px;cursor:pointer;}'
     + '#__mc_overlay input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:999px;background:linear-gradient(90deg,var(--mc-amber) 0%,var(--mc-amber) var(--pct,50%),#2b3346 var(--pct,50%),#2b3346 100%);}'
@@ -355,11 +411,13 @@
     + '#__mc_overlay .__mc-pending{display:none;align-items:center;gap:10px;padding:9px 18px;flex-shrink:0;background:linear-gradient(90deg,rgba(232,163,61,.16) 0%,#1d2333 35%,#1d2333 100%);border-top:1px solid var(--mc-amber-bd);font-size:12.5px;cursor:pointer;}'
     + '#__mc_overlay .__mc-pending.__mc-show{display:flex;}'
     + '#__mc_overlay .__mc-pending.__mc-weak{background:#1a1f2c;border-top-color:var(--mc-line-2);}'
+    + '#__mc_overlay .__mc-pending.__mc-pend-reload{background:linear-gradient(90deg,rgba(96,165,250,.15) 0%,#1a2233 35%,#1a2233 100%);border-top-color:rgba(96,165,250,.4);}'
+    + '#__mc_overlay .__mc-pending.__mc-pend-reload .__mc-pend-ic{color:var(--mc-blue);}'
     + '#__mc_overlay .__mc-pend-ic{color:var(--mc-amber);display:inline-flex;}'
     + '#__mc_overlay .__mc-pend-ic svg{width:16px;height:16px;}'
     + '#__mc_overlay .__mc-sp{flex:1;}'
     /* Toast */
-    + '#__mc_overlay .__mc-toast{position:absolute;left:50%;top:18%;transform:translate(-50%,-10px);background:rgba(17,21,31,.96);border:1px solid rgba(52,211,153,.5);color:var(--mc-tx-1);border-radius:11px;padding:12px 20px;font-size:13.5px;font-weight:600;display:none;box-shadow:0 14px 44px rgba(0,0,0,.72);line-height:1.5;max-width:72%;z-index:12;text-align:center;}'
+    + '#__mc_overlay .__mc-toast{position:absolute;left:50%;top:18%;transform:translate(-50%,-10px);background:rgba(17,21,31,.96);border:1px solid rgba(52,211,153,.5);color:var(--mc-tx-1);border-radius:11px;padding:12px 20px;font-size:13.5px;font-weight:600;display:none;box-shadow:0 14px 44px rgba(0,0,0,.72);line-height:1.5;max-width:72%;z-index:12;text-align:center;pointer-events:none;}'
     + '#__mc_overlay .__mc-toast.__mc-show{display:block;}'
     + '#__mc_overlay .__mc-toast small{color:var(--mc-green);display:block;font-size:12px;font-weight:400;margin-top:3px;}'
     + '#__mc_overlay .__mc-toast.__mc-t-now small{color:var(--mc-green);}'
@@ -1208,6 +1266,9 @@
     if (it.t === 'str') { // 任务 14：无选项 string 项（Tier 0 第三方）→ 文本框，change 提交
       return '<input type="text" value="' + esc(it.v) + '" data-act="set" data-g="' + gi + '" data-i="' + ii + '">';
     }
+    if (it.t === 'treeSelect') {
+      return tsCtlHtml(curMod(), it, gi, ii);
+    }
     var step = (it.st != null) ? it.st : 0.1;
     var hasMin = typeof it.min === 'number', hasMax = typeof it.max === 'number';
     var num = '<input type="text" class="__mc-numbox" inputmode="numeric"'
@@ -1255,15 +1316,28 @@
       + '<div class="__mc-ovr-dd-pop" hidden></div>'
       + '</div>';
   }
+  function hasOpenDd() {
+    return !!(S.cfg && S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden]), .__mc-ts-pop:not([hidden])'));
+  }
   function closeAllOvrDd() {
     if (!S.cfg) return;
-    var pops = S.cfg.querySelectorAll('.__mc-ovr-dd-pop');
-    for (var i = 0; i < pops.length; i++) { pops[i].hidden = true; pops[i].innerHTML = ''; pops[i].style.maxHeight = ''; }
+    var pops = S.cfg.querySelectorAll('.__mc-ovr-dd-pop, .__mc-ts-pop');
+    for (var i = 0; i < pops.length; i++) {
+      pops[i].hidden = true;
+      pops[i].innerHTML = '';
+      pops[i].style.maxHeight = '';
+      pops[i].style.left = '';
+      pops[i].style.right = '';
+      pops[i].classList.remove('__mc-ovr-dd-up', '__mc-ts-up');
+    }
+    var ob = S.cfg.querySelectorAll('.__mc-ts-btn.__mc-ts-open');
+    for (var j = 0; j < ob.length; j++) ob[j].classList.remove('__mc-ts-open');
+    TS_UI.key = null; TS_UI.guid = null; TS_UI.itemK = null; TS_UI.val = null; TS_UI.dirty = false; TS_UI.q = ''; TS_UI.collapsed = Object.create(null);
     if (ST.cfgStale) setTimeout(flushCfgStale, 0); // 稍后补渲：本次点击若随即又开下拉，补渲时会让开
   }
   /* 欠的右区重渲补上（见 renderCfg）：下拉全关着才补——仍开着说明用户正在用，继续等。 */
   function flushCfgStale() {
-    if (ST.cfgStale && S.cfg && !S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden])')) renderCfg();
+    if (ST.cfgStale && !hasOpenDd()) renderCfg();
   }
   /* 弹层方向与可视高度：下方空间 <300px 且上方更大 → 向上弹；不足 280px 时钳制 maxHeight 防被滚动容器裁切 */
   function ovrDdPlace(widget) {
@@ -1538,6 +1612,501 @@
     return h;
   }
 
+  /* ---- mcSpec 3：treeSelect 通用层级下拉纯逻辑引擎 ---- */
+  function tsTreeOf(m, it) {
+    if (it && it.treeRef && m && m.trees && m.trees[it.treeRef] && m.trees[it.treeRef].length)
+      return m.trees[it.treeRef];
+    if (it && it.tree && it.tree.length) return it.tree;
+    return [];
+  }
+  function tsSepOf(it) { return (it && it.sep) ? it.sep : ','; }
+  function tsIsMulti(it) { return !(it && it.multi === false); }
+  function tsToSet(arr) {
+    var s = Object.create(null);
+    for (var i = 0; i < arr.length; i++) s[arr[i]] = true;
+    return s;
+  }
+  function tsDescendantValues(nodes) {
+    var out = [], seen = Object.create(null);
+    function walk(list) {
+      if (!list) return;
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n) continue;
+        if (n.value && !seen[n.value]) { seen[n.value] = true; out.push(n.value); }
+        if (n.children && n.children.length) walk(n.children);
+      }
+    }
+    walk(nodes);
+    return out;
+  }
+  function tsIndex(nodes) {
+    var metaByVal = Object.create(null), order = [], coversByExcl = Object.create(null),
+      coveredBy = Object.create(null), byPath = Object.create(null);
+    function walk(list, prefix, depth) {
+      if (!list) return;
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n) continue;
+        var path = prefix ? (prefix + '.' + i) : String(i);
+        byPath[path] = { node: n, depth: depth, path: path };
+        if (n.value && !metaByVal[n.value]) {
+          metaByVal[n.value] = { label: n.label, color: n.color || null, desc: n.desc || null };
+          order.push(n.value);
+        }
+        if (n.value && n.exclusive && n.children && n.children.length) {
+          var cov = coversByExcl[n.value] || (coversByExcl[n.value] = Object.create(null));
+          var desc = tsDescendantValues(n.children);
+          for (var j = 0; j < desc.length; j++) {
+            var dv = desc[j];
+            if (dv === n.value) continue;
+            cov[dv] = true;
+            var arr = coveredBy[dv] || (coveredBy[dv] = []);
+            if (arr.indexOf(n.value) === -1) arr.push(n.value);
+          }
+        }
+        if (n.children && n.children.length) walk(n.children, path, depth + 1);
+      }
+    }
+    walk(nodes, '', 0);
+    return { metaByVal: metaByVal, order: order, coversByExcl: coversByExcl, coveredBy: coveredBy, byPath: byPath };
+  }
+  function tsIsCovered(val, selSet, idx) {
+    var doms = idx.coveredBy[val];
+    if (!doms) return false;
+    for (var i = 0; i < doms.length; i++) if (selSet[doms[i]]) return true;
+    return false;
+  }
+  function tsParse(raw, multi, sep) {
+    if (raw == null) return [];
+    var s = String(raw).trim();
+    if (!s) return [];
+    if (!multi) return [s];
+    var parts = s.split(sep || ','), out = [], seen = Object.create(null);
+    for (var i = 0; i < parts.length; i++) {
+      var tok = parts[i].trim();
+      if (tok && !seen[tok]) { seen[tok] = true; out.push(tok); }
+    }
+    return out;
+  }
+  function tsNormalize(arr, idx) {
+    var set = tsToSet(arr), out = [], seen = Object.create(null);
+    for (var i = 0; i < arr.length; i++) {
+      var v = arr[i];
+      if (!v || seen[v] || tsIsCovered(v, set, idx)) continue;
+      seen[v] = true;
+      out.push(v);
+    }
+    return out;
+  }
+  function tsOrdered(arr, idx) {
+    var norm = tsNormalize(arr, idx), set = tsToSet(norm), out = [], used = Object.create(null);
+    for (var i = 0; i < idx.order.length; i++) {
+      var v = idx.order[i];
+      if (set[v]) { out.push(v); used[v] = true; }
+    }
+    for (var j = 0; j < norm.length; j++) if (!used[norm[j]]) out.push(norm[j]);
+    return out;
+  }
+  function tsSerialize(arr, idx, sep) { return tsOrdered(arr, idx).join(sep || ','); }
+  function tsCanonicalTargets(nodes, idx) {
+    var raw = [];
+    function walk(list) {
+      if (!list) return;
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n) continue;
+        if (n.value && n.exclusive && n.children && n.children.length) { raw.push(n.value); continue; }
+        if (n.value) raw.push(n.value);
+        if (n.children && n.children.length) walk(n.children);
+      }
+    }
+    walk(nodes);
+    return tsOrdered(raw, idx);
+  }
+  function tsNodeState(node, depth, selSet, idx, multi) {
+    if (multi === false) {
+      return { checked: !!(node.value && selSet[node.value]), indet: false, disabled: false, selCount: 0, totalCount: 0, mixed: false };
+    }
+    var hasKids = !!(node.children && node.children.length);
+    if (node.value && hasKids && node.exclusive) {
+      var dEx = tsDescendantValues(node.children);
+      var disEx = tsIsCovered(node.value, selSet, idx);
+      if (selSet[node.value]) return { checked: true, indet: false, disabled: disEx, selCount: dEx.length, totalCount: dEx.length, mixed: false };
+      var cntEx = 0;
+      for (var i = 0; i < dEx.length; i++) if (selSet[dEx[i]]) cntEx++;
+      return { checked: false, indet: cntEx > 0, disabled: disEx, selCount: cntEx, totalCount: dEx.length, mixed: false };
+    }
+    if (node.value) {
+      var dPl = hasKids ? tsDescendantValues(node.children) : [];
+      var cntPl = 0;
+      for (var p = 0; p < dPl.length; p++) if (selSet[dPl[p]]) cntPl++;
+      return { checked: !!selSet[node.value], indet: false, disabled: tsIsCovered(node.value, selSet, idx), selCount: cntPl, totalCount: dPl.length, mixed: false };
+    }
+    var targets = tsCanonicalTargets(node.children, idx);
+    var allD = tsDescendantValues(node.children);
+    var uncovT = 0, actUncovT = 0, anyD = false, actD = 0;
+    for (var t = 0; t < targets.length; t++) {
+      if (tsIsCovered(targets[t], selSet, idx)) continue;
+      uncovT++;
+      if (selSet[targets[t]]) actUncovT++;
+    }
+    for (var a = 0; a < allD.length; a++) if (selSet[allD[a]]) { anyD = true; actD++; }
+    var checked = uncovT > 0 && actUncovT === uncovT;
+    var mixed = allD.length !== targets.length;
+    return {
+      checked: checked,
+      indet: !checked && anyD,
+      disabled: targets.length > 0 && uncovT === 0,
+      selCount: checked && !mixed ? targets.length : actD,
+      totalCount: targets.length,
+      mixed: mixed,
+    };
+  }
+  function tsApplyAction(action, selectedArr, payload, idx, multi) {
+    if (action === 'clear') return [];
+    var cur = tsNormalize(selectedArr, idx);
+    var set = tsToSet(cur);
+    if (action === 'pick-single') return payload ? [payload] : [];
+    if (action === 'remove-val') return cur.filter(function (v) { return v !== payload; });
+    if (action === 'select-all') {
+      var unk = cur.filter(function (v) { return !idx.metaByVal[v]; });
+      return tsCanonicalTargets(payload, idx).concat(unk);
+    }
+    if (action === 'leaf' || action === 'plain-parent') {
+      if (!payload || tsIsCovered(payload, set, idx)) return cur;
+      if (set[payload]) return cur.filter(function (v) { return v !== payload; });
+      return multi ? cur.concat([payload]) : [payload];
+    }
+    if (action === 'excl') {
+      if (!payload || !payload.value || tsIsCovered(payload.value, set, idx)) return cur;
+      if (set[payload.value]) return cur.filter(function (v) { return v !== payload.value; });
+      var cov = idx.coversByExcl[payload.value] || Object.create(null);
+      var drop = tsToSet(tsDescendantValues(payload.children));
+      var kept = cur.filter(function (v) { return v !== payload.value && !cov[v] && !drop[v]; });
+      return kept.concat([payload.value]);
+    }
+    if (action === 'group') {
+      if (!payload || !payload.node) return cur;
+      var st = tsNodeState(payload.node, payload.depth, set, idx, multi);
+      var allD = tsToSet(tsDescendantValues(payload.node.children));
+      var base = cur.filter(function (v) { return !allD[v]; });
+      if (st.checked) return base;
+      var baseSet = tsToSet(base);
+      var tgts = tsCanonicalTargets(payload.node.children, idx);
+      for (var i = 0; i < tgts.length; i++)
+        if (!baseSet[tgts[i]] && !tsIsCovered(tgts[i], baseSet, idx)) { base.push(tgts[i]); baseSet[tgts[i]] = true; }
+      return base;
+    }
+    return cur;
+  }
+  function tsFilter(nodes, query) {
+    var q = (query || '').trim().toLowerCase();
+    if (!q) return null;
+    var visible = Object.create(null), expand = Object.create(null);
+    function match(n) {
+      return (n.label && n.label.toLowerCase().indexOf(q) >= 0)
+        || (n.desc && n.desc.toLowerCase().indexOf(q) >= 0)
+        || (n.value && n.value.toLowerCase().indexOf(q) >= 0);
+    }
+    function walk(list, prefix, ancHit) {
+      var any = false;
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (!n) continue;
+        var path = prefix ? (prefix + '.' + i) : String(i);
+        var selfHit = ancHit || match(n);
+        var kidHit = (n.children && n.children.length) ? walk(n.children, path, selfHit) : false;
+        if (selfHit || kidHit) {
+          visible[path] = true;
+          if (kidHit && n.children && n.children.length) expand[path] = true;
+          any = true;
+        }
+      }
+      return any;
+    }
+    walk(nodes || [], '', false);
+    return { visible: visible, expand: expand };
+  }
+  function tsTriggerText(selectedArr, idx, it) {
+    var ord = tsOrdered(selectedArr, idx);
+    if (!ord.length) return { text: (it && it.emptyLabel) || '\u672a\u9009\u62e9', title: '', empty: true };
+    var labels = [];
+    for (var i = 0; i < ord.length; i++) {
+      var m = idx.metaByVal[ord[i]];
+      labels.push(m ? m.label : ('#' + ord[i]));
+    }
+    var full = labels.join(', ');
+    var text = labels.length <= 3 ? full : (labels.slice(0, 3).join(', ') + ' +' + (labels.length - 3));
+    return { text: text, title: full, empty: false };
+  }
+  window.__mcTs = {
+    treeOf: tsTreeOf, sepOf: tsSepOf, isMulti: tsIsMulti, toSet: tsToSet, index: tsIndex,
+    parse: tsParse, normalize: tsNormalize, serialize: tsSerialize, nodeState: tsNodeState,
+    applyAction: tsApplyAction, filter: tsFilter, triggerText: tsTriggerText,
+  };
+
+  /* ---- mcSpec 3：treeSelect 面板 UI 与定位 ---- */
+  var TS_UI = { key: null, guid: null, itemK: null, val: null, dirty: false, q: '', collapsed: Object.create(null) };
+  function tsPatchSnapshot(snap) {
+    if (!TS_UI.dirty || !TS_UI.guid || !TS_UI.itemK || !snap) return;
+    var lists = [snap.mods || [], snap.tp || []];
+    for (var li = 0; li < lists.length; li++) {
+      var ms = lists[li];
+      for (var mi = 0; mi < ms.length; mi++) {
+        if (!ms[mi] || ms[mi].guid !== TS_UI.guid) continue;
+        var gs = ms[mi].groups || [];
+        for (var gi = 0; gi < gs.length; gi++) {
+          var its = gs[gi].items || [];
+          for (var ii = 0; ii < its.length; ii++)
+            if (its[ii] && its[ii].k === TS_UI.itemK) { its[ii].v = TS_UI.val; return; }
+        }
+      }
+    }
+  }
+
+  function tsCtlHtml(m, it, gi, ii) {
+    var nodes = tsTreeOf(m, it), idx = tsIndex(nodes);
+    var sel = tsParse(it.v, tsIsMulti(it), tsSepOf(it));
+    var tr = tsTriggerText(sel, idx, it);
+    return '<div class="__mc-ts-dd" data-g="' + gi + '" data-i="' + ii + '">'
+      + '<button type="button" class="__mc-ts-btn' + (tr.empty ? ' __mc-ts-ph' : '') + '" data-act="ts-toggle"'
+      + (tr.title ? ' title="' + esc(tr.title) + '"' : '') + '>'
+      + '<span class="__mc-ts-btn-tx">' + esc(tr.text) + '</span>'
+      + '<span class="__mc-ts-caret">\u25be</span></button>'
+      + '<div class="__mc-ts-pop" hidden></div>'
+      + '</div>';
+  }
+  function tsSyncBtn(widget, m, it) {
+    var btn = widget.querySelector('.__mc-ts-btn');
+    if (!btn) return;
+    var idx = tsIndex(tsTreeOf(m, it));
+    var tr = tsTriggerText(tsParse(it.v, tsIsMulti(it), tsSepOf(it)), idx, it);
+    var tx = btn.querySelector('.__mc-ts-btn-tx');
+    if (tx) tx.textContent = tr.text;
+    btn.title = tr.title || '';
+    if (tr.empty) btn.classList.add('__mc-ts-ph');
+    else btn.classList.remove('__mc-ts-ph');
+  }
+  function tsPlace(widget) {
+    var pop = widget.querySelector('.__mc-ts-pop');
+    var host = S.cfg || (S.host && S.host.querySelector('#__mc_overlay'));
+    if (!pop || !host) return;
+    pop.classList.remove('__mc-ts-up');
+    pop.style.maxHeight = '';
+    pop.style.left = '';
+    pop.style.right = '0';
+    var hr = host.getBoundingClientRect(), wr = widget.getBoundingClientRect();
+    var maxW = Math.max(240, Math.floor(hr.width - 16));
+    if (maxW < 460) pop.style.width = maxW + 'px';
+    else pop.style.width = '';
+    var below = hr.bottom - wr.bottom, above = wr.top - hr.top;
+    var up = below < 320 && above > below;
+    if (up) pop.classList.add('__mc-ts-up');
+    var availY = Math.floor((up ? above : below) - 10);
+    if (availY > 0) pop.style.maxHeight = Math.max(150, Math.min(460, availY)) + 'px';
+    var pr = pop.getBoundingClientRect();
+    if (pr.left < hr.left + 8) {
+      pop.style.right = 'auto';
+      pop.style.left = Math.round(hr.left + 8 - wr.left) + 'px';
+      pr = pop.getBoundingClientRect();
+    }
+    if (pr.right > hr.right - 8) {
+      pop.style.left = 'auto';
+      pop.style.right = Math.round(wr.right - (hr.right - 8)) + 'px';
+    }
+  }
+  function tsSelBarHtml(sel, idx, multi) {
+    var ord = tsOrdered(sel, idx);
+    var known = [], unk = [];
+    for (var i = 0; i < ord.length; i++) {
+      if (idx.metaByVal[ord[i]]) known.push(idx.metaByVal[ord[i]].label);
+      else unk.push(ord[i]);
+    }
+    if (!multi && !unk.length) return '';
+    var h = '<span>\u5df2\u9009\uff1a</span>';
+    if (!known.length && !unk.length) h += '<span>\u65e0</span>';
+    if (known.length) h += '<span class="__mc-ts-seltx">' + esc(known.join('\u3001')) + '</span>';
+    for (var u = 0; u < unk.length; u++)
+      h += '<button type="button" class="__mc-ts-chip-x" data-act="ts-rm" data-val="' + esc(unk[u]) + '" title="\u79fb\u9664\u672a\u6536\u5f55\u9879">#' + esc(unk[u]) + ' \u00d7</button>';
+    return h;
+  }
+  function tsDotHtml(color) {
+    return color ? '<span class="__mc-ts-dot" style="background:' + esc(color) + '"></span>' : '';
+  }
+  function tsLeafHtml(n, path, depth, selSet, idx, multi) {
+    var st = tsNodeState(n, depth, selSet, idx, multi);
+    var on = st.checked && !st.disabled;
+    var box = multi ? '<span class="__mc-ts-box">' + (on ? '\u2713' : '') + '</span>' : '';
+    return '<button type="button" class="__mc-ts-opt' + (on ? ' __mc-ts-on' : '') + (st.disabled ? ' __mc-ts-dis' : '')
+      + '" data-act="ts-opt" data-val="' + esc(n.value) + '" data-path="' + esc(path) + '"'
+      + (st.disabled ? ' disabled' : '') + (n.desc ? ' title="' + esc(n.desc) + '"' : '') + '>'
+      + box + tsDotHtml(n.color) + '<span class="__mc-ts-olb">' + esc(n.label) + '</span></button>';
+  }
+  function tsChkBtnHtml(path, st, act) {
+    var chk = st.checked && !st.disabled, ind = st.indet && !st.disabled;
+    var cls = '__mc-ts-gchk' + (chk ? ' __mc-ts-chk' : (ind ? ' __mc-ts-ind' : '')) + (st.disabled ? ' __mc-ts-dis' : '');
+    var sym = chk ? '\u2713' : (ind ? '\u2212' : '');
+    var aria = chk ? 'true' : (ind ? 'mixed' : 'false');
+    return '<button type="button" class="' + cls + '" data-act="' + act + '" data-path="' + esc(path) + '"'
+      + ' aria-checked="' + aria + '"' + (st.disabled ? ' disabled' : '') + '>' + sym + '</button>';
+  }
+  function tsChildrenHtml(list, prefix, depth, cols, selSet, idx, multi, flt) {
+    var h = '', leafBuf = [];
+    function flushLeaves() {
+      if (!leafBuf.length) return;
+      h += '<div class="__mc-ts-grid" style="--mc-cols:' + (cols || 4) + '">' + leafBuf.join('') + '</div>';
+      leafBuf = [];
+    }
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (!n) continue;
+      var path = prefix ? (prefix + '.' + i) : String(i);
+      if (flt && !flt.visible[path]) continue;
+      var hasKids = !!(n.children && n.children.length);
+      if (!hasKids) {
+        if (n.value) leafBuf.push(tsLeafHtml(n, path, depth, selSet, idx, multi));
+        continue;
+      }
+      flushLeaves();
+      var st = tsNodeState(n, depth, selSet, idx, multi);
+      var showChk = multi && (!!n.value || (n.checkable != null ? !!n.checkable : depth === 0));
+      var act = n.value ? (n.exclusive ? 'ts-excl' : 'ts-plain') : 'ts-grp';
+      var subHead = '<div class="__mc-ts-subhd">';
+      if (showChk) subHead += tsChkBtnHtml(path, st, act);
+      subHead += tsDotHtml(n.color) + '<span>' + esc(n.label) + '</span>';
+      if (!multi && n.value)
+        subHead += '<button type="button" class="__mc-ts-gpick' + (st.checked ? ' __mc-ts-on' : '') + '" data-act="ts-opt" data-val="' + esc(n.value) + '" data-path="' + esc(path) + '">\u9009\u62e9</button>';
+      subHead += '</div>';
+      var hint = (multi && n.value && n.exclusive && st.checked && !st.disabled)
+        ? '<div class="__mc-ts-hint">\u5df2\u52fe\u9009\u300c' + esc(n.label) + '\u300d\uff0c\u4e0b\u65b9\u5b50\u9879\u5df2\u81ea\u52a8\u5305\u542b\u5e76\u7f6e\u7070\u9632\u6b62\u91cd\u590d\u52fe\u9009</div>'
+        : '';
+      h += '<div class="__mc-ts-sub" data-path="' + esc(path) + '">'
+        + subHead + hint + tsChildrenHtml(n.children, path, depth + 1, n.cols || 4, selSet, idx, multi, flt)
+        + '</div>';
+    }
+    flushLeaves();
+    return h;
+  }
+  function tsBodyHtml(nodes, selSet, idx, multi, flt) {
+    var h = '', rootLeaves = [];
+    function flushRootLeaves() {
+      if (!rootLeaves.length) return;
+      h += '<div class="__mc-ts-grid" style="--mc-cols:4">' + rootLeaves.join('') + '</div>';
+      rootLeaves = [];
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!n) continue;
+      var path = String(i);
+      if (flt && !flt.visible[path]) continue;
+      var hasKids = !!(n.children && n.children.length);
+      if (!hasKids) {
+        if (n.value) rootLeaves.push(tsLeafHtml(n, path, 0, selSet, idx, multi));
+        continue;
+      }
+      flushRootLeaves();
+      var st = tsNodeState(n, 0, selSet, idx, multi);
+      var col = !!(TS_UI.collapsed[path] && !(flt && flt.expand[path]));
+      var showChk = multi && (!!n.value || (n.checkable != null ? !!n.checkable : true));
+      var act = n.value ? (n.exclusive ? 'ts-excl' : 'ts-plain') : 'ts-grp';
+      var cntTx = '';
+      if (multi) {
+        if (n.value && n.exclusive && st.checked && !st.disabled) cntTx = '\u5df2\u9009\u672c\u7ec4';
+        else if (!n.value && st.mixed) cntTx = st.checked ? '\u5df2\u9009\u672c\u7ec4' : ('\u5df2\u9009 ' + st.selCount);
+        else if (n.checkable === false && !n.value) cntTx = '\u5df2\u9009 ' + st.selCount;
+        else cntTx = st.selCount + ' / ' + st.totalCount;
+      }
+      h += '<div class="__mc-ts-grp' + (col ? ' __mc-ts-col' : '') + '" data-path="' + path + '">'
+        + '<div class="__mc-ts-ghd" data-path="' + path + '">';
+      if (showChk) h += tsChkBtnHtml(path, st, act);
+      h += '<button type="button" class="__mc-ts-gtog" data-act="ts-gtog" data-path="' + path + '"'
+        + (n.desc ? ' title="' + esc(n.desc) + '"' : '') + '>'
+        + tsDotHtml(n.color) + '<span>' + esc(n.label) + '</span>'
+        + (cntTx ? '<span class="__mc-ts-gcnt' + ((st.checked || st.indet || st.selCount > 0) && !st.disabled ? ' __mc-ts-gcnt-on' : '') + '">' + cntTx + '</span>' : '')
+        + '<span class="__mc-ts-gchev">' + (col ? '\u25b8' : '\u25be') + '</span></button>';
+      if (!multi && n.value)
+        h += '<button type="button" class="__mc-ts-gpick' + (st.checked ? ' __mc-ts-on' : '') + '" data-act="ts-opt" data-val="' + esc(n.value) + '" data-path="' + path + '">\u9009\u62e9\u672c\u7ec4</button>';
+      h += '</div><div class="__mc-ts-gbd">';
+      if (multi && n.value && n.exclusive && st.checked && !st.disabled)
+        h += '<div class="__mc-ts-hint">\u5df2\u52fe\u9009\u300c' + esc(n.label) + '\u300d\uff0c\u4e0b\u65b9\u5b50\u9879\u5df2\u81ea\u52a8\u5305\u542b\u5e76\u7f6e\u7070\u9632\u6b62\u91cd\u590d\u52fe\u9009</div>';
+      h += tsChildrenHtml(n.children, path, 1, n.cols || 4, selSet, idx, multi, flt)
+        + '</div></div>';
+    }
+    flushRootLeaves();
+    return h || '<div class="__mc-ts-empty">\u65e0\u5339\u914d\u9879</div>';
+  }
+  function tsOpen(widget, m, it) {
+    var pop = widget.querySelector('.__mc-ts-pop');
+    var btn = widget.querySelector('.__mc-ts-btn');
+    if (!pop) return;
+    TS_UI.key = widget.getAttribute('data-g') + ':' + widget.getAttribute('data-i');
+    TS_UI.guid = m.guid;
+    TS_UI.itemK = it.k;
+    TS_UI.val = String(it.v == null ? '' : it.v);
+    TS_UI.dirty = false;
+    TS_UI.q = '';
+    TS_UI.collapsed = Object.create(null);
+    var multi = tsIsMulti(it);
+    var searchable = it.searchable !== false;
+    var tools = '<div class="__mc-ts-tools">';
+    if (searchable)
+      tools += '<input type="text" class="__mc-ts-search" data-act="ts-search" placeholder="\u641c\u7d22\u6807\u7b7e\u2026">';
+    if (multi)
+      tools += '<button type="button" class="__mc-ts-tbtn" data-act="ts-all">\u5168\u9009</button>';
+    tools += '<button type="button" class="__mc-ts-tbtn" data-act="ts-clear">\u6e05\u7a7a</button>';
+    if (multi)
+      tools += '<button type="button" class="__mc-ts-tbtn __mc-ts-done" data-act="ts-done">\u5b8c\u6210</button>';
+    tools += '</div>';
+    pop.innerHTML = '<div class="__mc-ts-head">' + tools + '<div class="__mc-ts-selbar"></div></div><div class="__mc-ts-body"></div>';
+    pop.hidden = false;
+    if (btn) btn.classList.add('__mc-ts-open');
+    tsRefresh(widget, m, it);
+    tsPlace(widget);
+  }
+  function tsRefresh(widget, m, it) {
+    var pop = widget.querySelector('.__mc-ts-pop');
+    if (!pop || pop.hidden) return;
+    var body = pop.querySelector('.__mc-ts-body');
+    var bar = pop.querySelector('.__mc-ts-selbar');
+    var scrollTop = body ? body.scrollTop : 0;
+    var nodes = tsTreeOf(m, it), idx = tsIndex(nodes), multi = tsIsMulti(it);
+    var sel = tsParse(it.v, multi, tsSepOf(it));
+    var selSet = tsToSet(multi ? tsNormalize(sel, idx) : sel);
+    var flt = tsFilter(nodes, TS_UI.q);
+    if (bar) {
+      var bh = tsSelBarHtml(sel, idx, multi);
+      bar.innerHTML = bh;
+      bar.style.display = bh ? '' : 'none';
+    }
+    if (body) {
+      body.innerHTML = tsBodyHtml(nodes, selSet, idx, multi, flt);
+      body.scrollTop = scrollTop;
+    }
+    tsSyncBtn(widget, m, it);
+  }
+  function tsCommit(widget, m, it, action, payload) {
+    var nodes = tsTreeOf(m, it), idx = tsIndex(nodes), multi = tsIsMulti(it), sep = tsSepOf(it);
+    var cur = tsParse(it.v, multi, sep);
+    var next = tsApplyAction(action, cur, payload, idx, multi);
+    var val = tsSerialize(next, idx, sep);
+    var changed = val !== String(it.v == null ? '' : it.v);
+    it.v = val;
+    if (changed) {
+      TS_UI.val = val;
+      TS_UI.dirty = true;
+      sendSet(m, it, val);
+      var tr = tsTriggerText(next, idx, it);
+      toast('\u5df2\u4fdd\u5b58\uff1a' + m.name + ' \u00b7 ' + it.l + ' = ' + tr.text, it.b);
+    }
+    if (!multi && (action === 'pick-single' || action === 'clear')) {
+      tsSyncBtn(widget, m, it);
+      closeAllOvrDd();
+    } else {
+      tsRefresh(widget, m, it);
+    }
+  }
+
   /* ================= v2 任务 10：卸载动作区 + 确认弹窗（原型 delHtml 照抄） ================= */
 
   /* 维护动作区（原型 detailHtml 的"维护动作"行，视觉同 .mc-grp 段）：kv 布局 + danger"卸载…"钮。
@@ -1776,7 +2345,7 @@
   function renderCfg(keepDd) {
     if (!S.cfg) return;
     if (ST.errView) { renderErrCfg(); return; }
-    if (keepDd && S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden])')) { ST.cfgStale = true; return; }
+    if (keepDd && hasOpenDd()) { ST.cfgStale = true; return; }
     if (!ST.snap) {
       S.cfg.innerHTML = '<div class="__mc-loading">\u6b63\u5728\u8bfb\u53d6 mod \u914d\u7f6e\u2026</div>';
       return;
@@ -2904,28 +3473,48 @@
     return !!(S.mbg && S.mbg.className.indexOf('__mc-show') !== -1);
   }
 
-  /* 底部待生效条（MC_PENDING_SUMMARY{n,labels,applied?,items?}；显示 = labels/applied/items
-   * 任一在场——v2.2.0 items 含 cfg 会话档（参数修改）。计数优先 items（含参数项）。
-   * T10（T9 改进项）：applied=中性档（"自定义加载序生效中"=本靴已应用）——不计入待生效
-   * 计数、弱化样式（__mc-weak 灰上缘）、不缀"重启后应用"）。条身可点 → 明细弹窗。 */
-  function renderPending() {
-    if (!S.pendEl || !S.pendEl.isConnected) return;
-    var p = ST.pend;
+  function pendMeta(p) {
     var labels = p && p.labels ? p.labels : [];
     var applied = p && p.applied ? p.applied : null;
     var items = p && p.items ? p.items : [];
-    if (!labels.length && !applied && !items.length) {
+    var hasUndo = labels.length > 0 || !!applied;
+    var needsReboot = hasUndo;
+    if (!needsReboot) {
+      for (var i = 0; i < items.length; i++)
+        if (items[i] && items[i].badge !== 'reload') { needsReboot = true; break; }
+    }
+    return { labels: labels, applied: applied, items: items, hasUndo: hasUndo, needsReboot: needsReboot, reloadOnly: !needsReboot && items.length > 0 };
+  }
+
+  /* 底部待生效条（MC_PENDING_SUMMARY{n,labels,applied?,items?}；显示 = labels/applied/items
+   * 任一在场——v2.2.0 items 含 cfg 会话档（参数修改）。计数优先 items（含参数项）。
+   * 仅含读档生效参数（reloadOnly）时改蓝色读档提醒并隐藏「撤销」「立即重启」两钮；
+   * 仅含重启参数（无 pending.json）时保留「立即重启」、隐藏无效的「撤销」。 */
+  function renderPending() {
+    if (!S.pendEl || !S.pendEl.isConnected) return;
+    var pm = pendMeta(ST.pend);
+    if (!pm.labels.length && !pm.applied && !pm.items.length) {
       S.pendEl.className = '__mc-pending';
       return;
     }
-    S.pendEl.className = '__mc-pending __mc-show' + (labels.length || items.length ? '' : ' __mc-weak');
+    S.pendEl.className = '__mc-pending __mc-show'
+      + (pm.reloadOnly ? ' __mc-pend-reload' : (pm.labels.length || pm.items.length ? '' : ' __mc-weak'));
+    var icEl = S.pendEl.querySelector('.__mc-pend-ic');
+    if (icEl) icEl.innerHTML = icSvg(pm.reloadOnly ? 'folder' : 'pend');
+    var undoBtn = S.pendEl.querySelector('[data-x="undo"]');
+    var rebBtn = S.pendEl.querySelector('[data-x="reboot"]');
+    if (undoBtn) undoBtn.style.display = pm.hasUndo ? '' : 'none';
+    if (rebBtn) rebBtn.style.display = pm.needsReboot ? '' : 'none';
     if (!S.pendTx) return;
     var h = '';
-    var n = items.length || labels.length; /* 新协议 items（含 cfg）优先；旧协议回退 labels */
-    if (n)
-      h += esc('\u5f85\u751f\u6548 ' + n + ' \u9879\uff08' + (labels.length ? labels.join(' \u00b7 ') : '\u53c2\u6570\u4fee\u6539') + '\uff09\u00b7 \u70b9\u51fb\u67e5\u770b\u660e\u7ec6');
-    if (applied)
-      h += (h ? ' \u00b7 ' : '') + '<span style="color:#8a90a0">' + esc(applied) + '</span>';
+    var n = pm.items.length || pm.labels.length; /* 新协议 items（含 cfg）优先；旧协议回退 labels */
+    if (n) {
+      h += esc(pm.reloadOnly
+        ? ('\u5f85\u8bfb\u6863\u751f\u6548 ' + n + ' \u9879\uff08\u53c2\u6570\u4fee\u6539\uff09\u00b7 \u91cd\u8fdb\u5b58\u6863\u540e\u5e94\u7528 \u00b7 \u70b9\u51fb\u67e5\u770b\u660e\u7ec6')
+        : ('\u5f85\u751f\u6548 ' + n + ' \u9879\uff08' + (pm.labels.length ? pm.labels.join(' \u00b7 ') : '\u53c2\u6570\u4fee\u6539') + '\uff09\u00b7 \u70b9\u51fb\u67e5\u770b\u660e\u7ec6'));
+    }
+    if (pm.applied)
+      h += (h ? ' \u00b7 ' : '') + '<span style="color:#8a90a0">' + esc(pm.applied) + '</span>';
     S.pendTx.innerHTML = h;
   }
 
@@ -2935,9 +3524,13 @@
   function openPendModal() {
     var p = ST.pend;
     if (!p) return;
-    var items = p.items || [];
-    var h = '<h3>' + chipHtml('amber', icSvg('pend')) + '\u5f85\u751f\u6548\u660e\u7ec6</h3>'
-      + '<div class="__mc-m-sub">\u91cd\u542f\u6e38\u620f\u540e\u7edf\u4e00\u5e94\u7528\uff1b\u53c2\u6570\u7c7b\u6309\u63d0\u793a\u8bfb\u6863\u6216\u91cd\u542f\u751f\u6548\u3002</div>';
+    var pm = pendMeta(p);
+    var items = pm.items;
+    var subTx = pm.reloadOnly
+      ? '\u91cd\u65b0\u8bfb\u6863\u540e\u5373\u53ef\u751f\u6548\uff0c\u65e0\u9700\u91cd\u542f\u6e38\u620f\u3002'
+      : '\u91cd\u542f\u6e38\u620f\u540e\u7edf\u4e00\u5e94\u7528\uff1b\u53c2\u6570\u7c7b\u6309\u63d0\u793a\u8bfb\u6863\u6216\u91cd\u542f\u751f\u6548\u3002';
+    var h = '<h3>' + chipHtml(pm.reloadOnly ? 'blue' : 'amber', icSvg(pm.reloadOnly ? 'folder' : 'pend')) + '\u5f85\u751f\u6548\u660e\u7ec6</h3>'
+      + '<div class="__mc-m-sub">' + subTx + '</div>';
     if (items.length) {
       h += '<div class="__mc-m-sec">';
       for (var i = 0; i < items.length; i++) {
@@ -2949,12 +3542,15 @@
           + '<span style="color:#b6bccb;font-size:11px;flex:1">' + esc(it.label) + '</span>'
           + '<span style="font-size:10px;color:' + badgeColor + ';white-space:nowrap">' + badgeTx + '</span></div>';
       }
+      var footNote = pm.hasUndo
+        ? '\u64a4\u9500\u53ea\u4f5c\u7528\u4e8e\u66f4\u65b0/\u5378\u8f7d/\u6392\u5e8f\uff1b\u53c2\u6570\u4fee\u6539\u4e0d\u56de\u6eda\uff0c\u9700\u624b\u52a8\u6539\u56de\u3002'
+        : '\u53c2\u6570\u4fee\u6539\u5df2\u5199\u5165 cfg\uff0c\u5982\u9700\u6539\u56de\u8bf7\u624b\u52a8\u8c03\u6574\u3002';
       h += '</div>'
-        + '<div class="__mc-m-txt" style="font-size:11px;color:#8a90a0;padding:4px 0">\u64a4\u9500\u53ea\u4f5c\u7528\u4e8e\u66f4\u65b0/\u5378\u8f7d/\u6392\u5e8f\uff1b\u53c2\u6570\u4fee\u6539\u4e0d\u56de\u6eda\uff0c\u9700\u624b\u52a8\u6539\u56de\u3002</div>';
+        + '<div class="__mc-m-txt" style="font-size:11px;color:#8a90a0;padding:4px 0">' + footNote + '</div>';
     } else {
-      var labels2 = p.labels || [];
+      var labels2 = pm.labels;
       h += '<div class="__mc-m-sec"><div class="__mc-m-txt">'
-        + (labels2.length ? esc(labels2.join(' \u00b7 ')) : esc(p.applied || '\u2014')) + '</div></div>';
+        + (labels2.length ? esc(labels2.join(' \u00b7 ')) : esc(pm.applied || '\u2014')) + '</div></div>';
     }
     h += '<div class="__mc-m-acts"><button type="button" class="__mc-btn __mc-btn-mini" data-mact="close">\u5173\u95ed</button></div>';
     openModal(h);
@@ -3096,8 +3692,8 @@
     cfg.addEventListener('click', function (e) {
       var t = e.target;
       if (!t.closest) return;
-      /* v2.0.7 dd 下拉：点击 dd 以外区域关闭已打开的动作弹出层 */
-      if (!t.closest('.__mc-ovr-dd')) closeAllOvrDd();
+      /* v2.0.7 / mcSpec 3 dd 下拉：点击下拉以外区域关闭已打开的弹出层 */
+      if (!t.closest('.__mc-ovr-dd') && !t.closest('.__mc-ts-dd')) closeAllOvrDd();
       /* v3：仓库动作只保留 行内 更新·降级·安装 → 确认弹窗（back/chk/updall/repogoto 随
        * 仓库页退役；检查更新在头部按钮）。 */
       var ra = t.closest('[data-ract]');
@@ -3324,6 +3920,50 @@
         toast('\u5df2\u5220\u9664\uff1a' + m.name + ' \u00b7 ' + (ucbGoneCab ? ucbGoneCab.n : '#' + ucbGone) + ' \u2192 \u6062\u590d\u539f\u751f\u9ad8\u5ea6', 'now');
         return;
       }
+      /* mcSpec 3：treeSelect 弹层交互 */
+      var tsW = t.closest('.__mc-ts-dd');
+      if (tsW) {
+        var tsIt = itemOf(m, +tsW.getAttribute('data-g'), +tsW.getAttribute('data-i'));
+        if (!tsIt) return;
+        var tsBtn = t.closest('[data-act="ts-toggle"]');
+        if (tsBtn) {
+          var tsPop = tsW.querySelector('.__mc-ts-pop');
+          var wasOpen = tsPop && !tsPop.hidden;
+          closeAllOvrDd();
+          if (!wasOpen) tsOpen(tsW, m, tsIt);
+          return;
+        }
+        if (t.closest('[data-act="ts-done"]')) { closeAllOvrDd(); return; }
+        if (t.closest('[data-act="ts-all"]')) { tsCommit(tsW, m, tsIt, 'select-all', tsTreeOf(m, tsIt)); return; }
+        if (t.closest('[data-act="ts-clear"]')) { tsCommit(tsW, m, tsIt, 'clear', null); return; }
+        var tsRm = t.closest('[data-act="ts-rm"]');
+        if (tsRm) { tsCommit(tsW, m, tsIt, 'remove-val', tsRm.getAttribute('data-val')); return; }
+        var tsTog = t.closest('[data-act="ts-gtog"]');
+        if (tsTog) {
+          var tp2 = tsTog.getAttribute('data-path');
+          TS_UI.collapsed[tp2] = !TS_UI.collapsed[tp2];
+          tsRefresh(tsW, m, tsIt);
+          return;
+        }
+        var tsChk = t.closest('[data-act="ts-excl"],[data-act="ts-plain"],[data-act="ts-grp"]');
+        if (tsChk && !tsChk.disabled) {
+          var tsAct = tsChk.getAttribute('data-act');
+          var tsPath = tsChk.getAttribute('data-path');
+          var tsRec = tsIndex(tsTreeOf(m, tsIt)).byPath[tsPath];
+          if (!tsRec) return;
+          if (tsAct === 'ts-excl') tsCommit(tsW, m, tsIt, 'excl', tsRec.node);
+          else if (tsAct === 'ts-plain') tsCommit(tsW, m, tsIt, 'plain-parent', tsRec.node.value);
+          else tsCommit(tsW, m, tsIt, 'group', { node: tsRec.node, depth: tsRec.depth });
+          return;
+        }
+        var tsOpt = t.closest('[data-act="ts-opt"]');
+        if (tsOpt && !tsOpt.disabled) {
+          var tsVal = tsOpt.getAttribute('data-val');
+          tsCommit(tsW, m, tsIt, tsIsMulti(tsIt) ? 'leaf' : 'pick-single', tsVal);
+          return;
+        }
+        return;
+      }
     });
 
     cfg.addEventListener('input', function (e) {
@@ -3342,6 +3982,16 @@
       if (!act) return;
       var m = curMod();
       if (!m) return;
+      /* mcSpec 3：treeSelect 弹层搜索框 */
+      if (act === 'ts-search') {
+        var tsSw = el.closest('.__mc-ts-dd');
+        if (!tsSw) return;
+        var tsSIt = itemOf(m, +tsSw.getAttribute('data-g'), +tsSw.getAttribute('data-i'));
+        if (!tsSIt) return;
+        TS_UI.q = el.value || '';
+        tsRefresh(tsSw, m, tsSIt);
+        return;
+      }
       /* v2.0.7 dd 下拉第 2 级搜索框：按动作名子串过滤（display 隐藏，保留滚动位置） */
       if (act === 'ovr-dd-search') {
         var sq = (el.value || '').trim().toLowerCase();
@@ -3519,6 +4169,7 @@
   window.__mcRender = function (snapshot) {
     window.__mcLastSnapshot = snapshot; // 调试/CDP 断言镜像（T6 存根语义保留）
     window.__mcSnapSeq = (window.__mcSnapSeq || 0) + 1; // 推送序号（CDP 判"新快照到达"用）
+    tsPatchSnapshot(snapshot);
     ST.snap = snapshot;
     // 切换等待落定：新快照的状态与目标一致 = C# 已切换，结束“切换中”（秘钥弹窗还开着就关掉）
     if (ST.stageBusy && snapshot && snapshot.self && (snapshot.self.preview === 'on') === !!ST.stageWant) {
@@ -3691,8 +4342,9 @@
   window.__mcEsc = function (e) {
     if (e && e.key !== 'Escape') return;
     if (!S.root) return;
-    /* v2 任务 7（裁定 1）：弹窗开着时 ESC 先关弹窗（不关面板）；再按才关面板 */
+    /* v2 任务 7（裁定 1）：弹窗开着时 ESC 先关弹窗 → 再关打开的下拉弹层 → 最后才关面板 */
     if (modalOpen()) { closeModal(); return; }
+    if (hasOpenDd()) { closeAllOvrDd(); return; }
     window.__mcClose();
   };
 

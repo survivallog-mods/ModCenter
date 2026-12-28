@@ -31,15 +31,31 @@ internal static class SuiteRoster
     private static string _previewKeyHash;                 // 名单顶层的预览秘钥哈希（null = 作者没开放预览）
     private static string _md5;                            // 当前名单的原始字节 MD5（= 发布侧指纹 suite.ver；null = 未知，下轮必拉名单）
     private static long _fullAt;                           // 上次完整拉取名单的 Unix 毫秒（低频全量的计时起点）
+    private static long _lastCheckAt;                      // 上次成功获取更新的 Unix 毫秒（6 小时启动静默冷却计时起点）
 
     private const int CacheFormatVer = 2;
     private const long FullFetchIntervalMs = 7L * 24 * 60 * 60 * 1000;
+    private const long AutoCheckCooldownMs = 6L * 60 * 60 * 1000;
     private static string CachePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.json");
     private static string StatePath => Path.Combine(Paths.BepInExRootPath, "ModCenter", "suite-cache.state");
 
     /// <summary>当前名单的原始字节 MD5（null = 未知）。<see cref="RepoClient"/> 每次检查先拉发布侧指纹
     /// suite.ver 与它比对，相同就不下载名单。</summary>
     public static string RosterMd5 => _md5;
+
+    /// <summary>上次成功获取更新的 Unix 毫秒（0 = 从未成功记录）。</summary>
+    public static long LastCheckAt => _lastCheckAt;
+
+    /// <summary>启动自动检查是否仍在 6 小时静默冷却内（无缓存或系统时间回拨时为 false）。</summary>
+    public static bool AutoCheckInCooldown
+    {
+        get
+        {
+            if (!Ready || _lastCheckAt <= 0) return false;
+            var age = NowMs - _lastCheckAt;
+            return age >= 0 && age < AutoCheckCooldownMs;
+        }
+    }
 
     /// <summary>低频全量到期：距上次完整拉取满 7 天，或本机时钟早于上次拉取。到期的那次检查不看指纹、
     /// 直接拉完整名单——指纹只会被「绕过发布脚本手改名单」弄坏，这一条是它的兜底。</summary>
@@ -155,7 +171,7 @@ internal static class SuiteRoster
         {
             if (!File.Exists(CachePath)) { Log("roster: 无缓存（等首轮拉取）"); return; }
             var rawBytes = File.ReadAllBytes(CachePath);
-            if (!TryLoadState(rawBytes, out var md5, out var fullAt, out var reason))
+            if (!TryLoadState(rawBytes, out var md5, out var fullAt, out var lastCheckAt, out var reason))
             {
                 // 旧版二次序列化缓存（缺字段）或与指纹状态不一致：不载入内存，防 0–10s 窗口/首轮超时暴露残缺条目，等首轮全量拉取重建
                 Log($"roster: 忽略旧版/失效缓存（{reason}），等首轮全量拉取");
@@ -164,6 +180,7 @@ internal static class SuiteRoster
                 _previewKeyHash = null;
                 _md5 = null;
                 _fullAt = 0;
+                _lastCheckAt = 0;
                 return;
             }
             var parsed = RepoClient.ParseRosterJson(Encoding.UTF8.GetString(rawBytes));
@@ -172,6 +189,7 @@ internal static class SuiteRoster
             _previewKeyHash = parsed.PreviewKeyHash;
             _md5 = md5;
             _fullAt = fullAt;
+            _lastCheckAt = lastCheckAt;
             Rebuild();
             Log($"roster: {_effective.Count} 条（缓存）");
         }
@@ -185,6 +203,7 @@ internal static class SuiteRoster
             _previewKeyHash = null;
             _md5 = null; // 没有名单就没有可比的指纹，下轮必拉
             _fullAt = 0;
+            _lastCheckAt = 0;
         }
     }
 
@@ -199,11 +218,20 @@ internal static class SuiteRoster
         _raw = raw ?? new List<RepoClient.UpdateInfo>();
         _previewKeyHash = previewKeyHash;
         _md5 = md5;
-        _fullAt = NowMs;
+        var now = NowMs;
+        _fullAt = now;
+        _lastCheckAt = now;
         Rebuild();
         Log($"roster: {_raw.Count} 条（生效 {_effective.Count} 条）");
         if (SaveCache(rawBytes)) SaveState();
-        else { _md5 = null; _fullAt = 0; }
+        else { _md5 = null; _fullAt = 0; _lastCheckAt = 0; }
+    }
+
+    /// <summary>记录一次成功的更新检查时间并落盘（指纹一致未重新下载名单时调用，不改动全量计时）。</summary>
+    public static void MarkChecked()
+    {
+        _lastCheckAt = NowMs;
+        if (Ready && !string.IsNullOrEmpty(_md5)) SaveState();
     }
 
     /// <summary>预览开关切换（主线程）：名单数据不变，只按新开关重建生效行。</summary>
@@ -277,9 +305,9 @@ internal static class SuiteRoster
 
     /// <summary>读并校验指纹状态（三行文本：名单 MD5、上次完整拉取的 Unix 毫秒、缓存格式版本）。
     /// 缺文件 / 旧版无格式版本 / 缓存文件实际 MD5 与状态不一致 = 返回 false，调用方跳过旧缓存并强制首轮全量重拉。</summary>
-    private static bool TryLoadState(byte[] cacheBytes, out string md5, out long fullAt, out string reason)
+    private static bool TryLoadState(byte[] cacheBytes, out string md5, out long fullAt, out long lastCheckAt, out string reason)
     {
-        md5 = null; fullAt = 0; reason = null;
+        md5 = null; fullAt = 0; lastCheckAt = 0; reason = null;
         try
         {
             if (!File.Exists(StatePath)) { reason = "缺少状态文件"; return false; }
@@ -291,6 +319,7 @@ internal static class SuiteRoster
             if (!string.Equals(RepoClient.Md5Hex(cacheBytes), m, StringComparison.OrdinalIgnoreCase)) { reason = "缓存与指纹 MD5 不符"; return false; }
             md5 = m;
             fullAt = lines.Length > 1 && long.TryParse(lines[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var at) ? at : 0;
+            lastCheckAt = lines.Length > 3 && long.TryParse(lines[3].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var chk) ? chk : 0;
             return true;
         }
         catch (Exception e) { reason = e.Message; return false; }
@@ -306,7 +335,8 @@ internal static class SuiteRoster
             File.WriteAllText(tmp,
                 (_md5 ?? "") + "\n"
                 + _fullAt.ToString(CultureInfo.InvariantCulture) + "\n"
-                + CacheFormatVer.ToString(CultureInfo.InvariantCulture) + "\n",
+                + CacheFormatVer.ToString(CultureInfo.InvariantCulture) + "\n"
+                + _lastCheckAt.ToString(CultureInfo.InvariantCulture) + "\n",
                 new UTF8Encoding(false));
             File.Move(tmp, StatePath, true);
         }

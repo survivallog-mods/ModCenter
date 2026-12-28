@@ -57,6 +57,7 @@ internal static class ThirdParty
         internal McUsage Usage;                // mcSpec 2：使用说明（panel USAGE 表退役的数据源）
         internal McEnabled Enabled;            // mcSpec 2：启停键声明（缺省 General/Enabled；"none"=无总开关）
         internal List<McList> Lists = new();   // 清单编辑器宿主（actionOverride/bagOverride）：mcSpec 2 取顶层 lists；mcSpec 3 取条目 type
+        internal Dictionary<string, List<TreeNodeInfo>> Trees; // mcSpec 3：treeSelect 复用树池
         internal List<McGroup> Groups = new();
         internal Dictionary<string, string> Badges = new(); // 展示键 k → 归一徽标（Apply 渲染时填充，MC_SET_OK 回执查表）
     }
@@ -80,6 +81,12 @@ internal static class ThirdParty
         internal string LinkedSuffix;  // 联动动态 note 后缀（前缀"当前 宽w×高h"由桥现场拼）
         internal McVis Vis;            // 条件显示（宿主项当前值==Value 才显示）
         internal List<McCab> Cabs;     // ucb 柜子白名单（快照透传面板下拉数据源）
+        internal string TreeRef;       // mcSpec 3：treeSelect 树引用键
+        internal List<TreeNodeInfo> Tree; // mcSpec 3：treeSelect 内联树
+        internal bool? Multiple;       // mcSpec 3：treeSelect 多选开关（null=true）
+        internal string EmptyLabel;    // mcSpec 3：treeSelect 空值占位文案
+        internal string Sep;           // mcSpec 3：treeSelect 分隔符
+        internal bool? Searchable;     // mcSpec 3：treeSelect 搜索框开关（null=true）
     }
 
     /// <summary>mcSpec 2 使用说明：intro 一句话（安装确认段取此行）+ 分段要点（详情页弹窗）。</summary>
@@ -372,6 +379,7 @@ internal static class ThirdParty
             Name = string.IsNullOrEmpty(man.Display) ? mm.Name : man.Display,
             En = string.IsNullOrEmpty(man.En) ? mm.En : man.En,
             Desc = string.IsNullOrEmpty(man.Summary) ? mm.Desc : man.Summary,
+            Trees = man.Trees,
         };
         if (man.Enabled != null && !man.Enabled.None)
         {
@@ -427,6 +435,12 @@ internal static class ThirdParty
         }
         if (it.Cabs != null && it.Cabs.Count > 0)
             m.Cabs = it.Cabs.Select(c => new ItemInfo.CabInfo { Id = c.Id, Name = c.Name, Native = c.Native }).ToList();
+        m.TreeRef = it.TreeRef;
+        m.Tree = it.Tree;
+        m.Multiple = it.Multiple ?? true;
+        m.EmptyLabel = it.EmptyLabel;
+        m.Sep = it.Sep;
+        m.Searchable = it.Searchable ?? true;
         return m;
     }
 
@@ -488,6 +502,9 @@ internal static class ThirdParty
         }
     }
 
+    internal static McManifest ParseForTest(Stream stream, string guid, string dllName = null) =>
+        Parse(stream, guid, dllName);
+
     /// <summary>解析与校验（JsonDocument，套件入向解析同款纪律）。任何不合格 → null（降级 Tier 0）。
     /// mcSpec 1 字段集与合并语义冻结（指南 §七）；mcSpec 2 = 1 的严格超集，扩展字段仅套件生效
     /// （spec 2026-11-15 §1/§3）——v1 清单行为逐字节不变，v2 逐字段额外解析。mcSpec 3（v2.5.0 套件
@@ -531,6 +548,10 @@ internal static class ThirdParty
                         // 套件判定=SuiteRoster 名单命中（v2.4.0 单源；名单未就绪视为非套件——不误报搁置日志）
                         Log($"清单(tp) {guid}: mcSpec 2 扩展字段仅套件清单生效，本清单按 Tier 1 字段集对待（解析保留、消费搁置）");
                 }
+                else
+                {
+                    man.Trees = TreeManifest.ParseTrees(root, guid, Log);
+                }
             }
             if (!root.TryGetProperty("groups", out var gsEl) || gsEl.ValueKind != JsonValueKind.Array)
             {
@@ -560,6 +581,7 @@ internal static class ThirdParty
                         {
                             // mcSpec 3 精简：顺序=数组顺序，entry 缺失即隐藏（无 def 兜底），无 opts/writeKeys/linkedSuffix
                             it.Def = null; it.Opts = null; it.WriteKeys = null; it.LinkedSuffix = null;
+                            TreeManifest.ParseItemTree(ie, it, guid, Log);
                             if (it.Type == "actionOverride" || it.Type == "bagOverride")
                             {
                                 // 清单编辑器宿主以条目表达：type 即原顶层 lists 的 kind；不进 groups

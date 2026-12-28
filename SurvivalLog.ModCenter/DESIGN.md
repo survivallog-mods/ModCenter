@@ -196,6 +196,7 @@ v2 在此之上补齐**生命周期闭环**（作者 2026-10-28 拍板，spec §
 | `MCShell/MCShell.csproj` | 壳 csproj（net6.0，`<Version>1.0.0</Version>` 固定属性占位、非版本线）；只引用 BepInEx.Core / BepInEx.Preloader.Core（`Private=false`）；**不引用插件项目**（反射解耦） |
 | `SuiteRoster.cs` | 统一对象名单的客户端驻留副本（主线程）：启动 `LoadCache` 读 `BepInEx\ModCenter\suite-cache.json`、检查成功后 `Apply` 整体替换并重写缓存；内存存原样行，按预览开关过 `RepoClient.EffectiveOf` 得生效名单 `Entries`（开关切换 `SetPreview` 就地重建）；§11.2 |
 | `PreviewChannel.cs` | 预览开关 cfg `Preview.Enabled` 的读写口（纯开关，无秘钥无状态机）；主线程（§11.3） |
+| `TreeManifest.cs` | `mcSpec 3` 树形控件（`trees` / `type: "treeSelect"`）的解析防线（深度≤6、节点≤512、颜色校验、空容器剪枝）、快照降级与引用树裁剪（spec `2026-12-27-tree-select-design.md`） |
 | `suite\tools\stage.ps1` | 发布侧：发预览/撤出预览（版本行并入桶根 `suite.json`）；不在本仓，位于套件 tools（§11.9） |
 
 ### 2.5 启动时序（每次 boot）

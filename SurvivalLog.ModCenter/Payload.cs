@@ -99,6 +99,7 @@ public sealed class ModInfo
     public List<ActInfo> Acts; // 仅动作加速挂（QuickActionCatalog.txt 动作目录，v2.0.7 面板下拉）；null 不输出（旧 dll 无文件→面板回退 ID 手输）
     public List<BagOvrInfo> BagOvr; // 仅柜子容量挂（个性化 Global.BagOverrides 解析结果，T20）；null 不输出该字段
     public List<IcInfo> Ics; // 行内图标徽标（v2 任务 7）：null/空表不输出该字段（快照协议向后兼容——老 panel.js 无感）
+    public Dictionary<string, List<TreeNodeInfo>> Trees; // mcSpec 3：treeSelect 复用树池（按引用裁剪，空不输出）
 
     internal void Write(StringBuilder sb)
     {
@@ -187,6 +188,20 @@ public sealed class ModInfo
             sb.Append(']');
         }
         if (!string.IsNullOrEmpty(UsageJson)) sb.Append(",\"usage\":").Append(UsageJson); // mcSpec 2：使用说明（预序列化）
+        if (Trees != null && Trees.Count > 0)
+        {
+            sb.Append(",\"trees\":{");
+            var firstTree = true;
+            foreach (var kv in Trees)
+            {
+                if (kv.Value == null || kv.Value.Count == 0) continue;
+                if (!firstTree) sb.Append(',');
+                firstTree = false;
+                sb.Append(JsonW.Str(kv.Key)).Append(':');
+                TreeNodeInfo.WriteList(sb, kv.Value);
+            }
+            sb.Append('}');
+        }
         sb.Append('}');
     }
 }
@@ -224,6 +239,12 @@ public sealed class ItemInfo
     public string VisK; // 条件显示宿主项完整展示键（如 "General.Difficulty"；null=恒显示）
     public string VisV; // 宿主项当前值==VisV 才显示（string 比较，panel 侧即时判定）
     public List<CabInfo> Cabs; // mcSpec 2：ucb 柜子白名单（清单 cabs 透传，面板下拉数据源）；null/空不输出
+    public string TreeRef; // mcSpec 3：treeSelect 引用 ModInfo.Trees 键名
+    public List<TreeNodeInfo> Tree; // mcSpec 3：treeSelect 内联树（非共享时使用）
+    public bool? Multi; // mcSpec 3：treeSelect 多选开关（仅 false 输出，省略=true）
+    public string EmptyLabel; // mcSpec 3：treeSelect 空值占位文案
+    public string Sep; // mcSpec 3：treeSelect 多选分隔符（仅 != "," 输出）
+    public bool? Searchable; // mcSpec 3：treeSelect 搜索框开关（仅 false 输出，省略=true）
 
     /// <summary>ucb 柜子白名单行（mcSpec 2，spec 2026-11-15 §1）：id=BagId、name=显示名、native=原生行数。</summary>
     public sealed class CabInfo
@@ -268,6 +289,12 @@ public sealed class ItemInfo
             }
             sb.Append(']');
         }
+        if (!string.IsNullOrEmpty(TreeRef)) sb.Append(",\"treeRef\":").Append(JsonW.Str(TreeRef));
+        if (Tree != null && Tree.Count > 0) { sb.Append(",\"tree\":"); TreeNodeInfo.WriteList(sb, Tree); }
+        if (Multi == false) sb.Append(",\"multi\":false");
+        if (!string.IsNullOrEmpty(EmptyLabel)) sb.Append(",\"emptyLabel\":").Append(JsonW.Str(EmptyLabel));
+        if (!string.IsNullOrEmpty(Sep) && Sep != ",") sb.Append(",\"sep\":").Append(JsonW.Str(Sep));
+        if (Searchable == false) sb.Append(",\"searchable\":false");
         sb.Append('}');
     }
 
@@ -284,6 +311,46 @@ public sealed class ItemInfo
             default: // sel（string/enum）
                 return JsonW.Str(System.Convert.ToString(V, CultureInfo.InvariantCulture));
         }
+    }
+}
+
+public sealed class TreeNodeInfo
+{
+    public string Label;
+    public string Value;
+    public bool Exclusive;
+    public bool? Checkable;
+    public int? Cols;
+    public string Color;
+    public string Desc;
+    public List<TreeNodeInfo> Children;
+
+    internal void Write(StringBuilder sb)
+    {
+        sb.Append("{\"label\":").Append(JsonW.Str(Label));
+        if (!string.IsNullOrEmpty(Value)) sb.Append(",\"value\":").Append(JsonW.Str(Value));
+        if (Exclusive) sb.Append(",\"exclusive\":true");
+        if (Checkable.HasValue) sb.Append(",\"checkable\":").Append(Checkable.Value ? "true" : "false");
+        if (Cols.HasValue) sb.Append(",\"cols\":").Append(Cols.Value.ToString(CultureInfo.InvariantCulture));
+        if (!string.IsNullOrEmpty(Color)) sb.Append(",\"color\":").Append(JsonW.Str(Color));
+        if (!string.IsNullOrEmpty(Desc)) sb.Append(",\"desc\":").Append(JsonW.Str(Desc));
+        if (Children != null && Children.Count > 0)
+        {
+            sb.Append(",\"children\":");
+            WriteList(sb, Children);
+        }
+        sb.Append('}');
+    }
+
+    internal static void WriteList(StringBuilder sb, List<TreeNodeInfo> list)
+    {
+        sb.Append('[');
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            list[i].Write(sb);
+        }
+        sb.Append(']');
     }
 }
 

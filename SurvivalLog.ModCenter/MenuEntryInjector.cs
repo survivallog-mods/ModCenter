@@ -30,6 +30,17 @@ internal static class MenuEntryInjector
     private static readonly HashSet<string> Warned = new();
     private static string _panelJs;
     private static bool _readyLogged;
+    private static int _updateCount;
+
+    internal static void SetUpdateCount(int count)
+    {
+        if (count < 0) count = 0;
+        if (_updateCount == count) return;
+        _updateCount = count;
+        var web = WebBridge.GetWebView();
+        if (web != null)
+            WebBridge.Exec(web, "window.__mcSetUpdCount&&window.__mcSetUpdCount(" + count + ")");
+    }
 
     /// <summary>Ticker 心跳入口（2s 慢拍，已降级为自愈守卫）：极小表达式校验 Root 侧常驻设施（observer/面板/双锚点入口）在线，失守才重发完整引导（幂等）。入口即时性由 Root 侧 Observer+load 钩承担（EntryJs），与本拍无关。面板 outbox 轮询不在这里：v2.5.0 起由 Ticker 0.2s 快拍单独调 <see cref="DrainOutbox"/>。</summary>
     internal static void Tick(Vuplex.WebView.IWebView web)
@@ -46,9 +57,10 @@ internal static class MenuEntryInjector
             // 全 false；运行中入口被页面异常抹除则 __mcSelfCheck false）才重发完整引导——
             // panel.js __McInstalled 与 EntryJs __mcObserver 双守卫保证重发本身幂等。
             var guard = "window.__mcObserver && window.__McInstalled && (!window.__mcSelfCheck || window.__mcSelfCheck())";
-            WebBridge.Exec(web, string.IsNullOrEmpty(_panelJs)
+            var sync = "if(window.__mcSetUpdCount&&window.__mcUpdCount!==" + _updateCount + ")window.__mcSetUpdCount(" + _updateCount + ");";
+            WebBridge.Exec(web, (string.IsNullOrEmpty(_panelJs)
                 ? "if(!(" + guard + ")){" + EntryJs + "}"
-                : "if(!(" + guard + ")){" + _panelJs + "\n" + EntryJs + "}");
+                : "if(!(" + guard + ")){" + _panelJs + "\n" + EntryJs + "}") + sync);
         }
         catch (Exception e)
         {
@@ -138,6 +150,64 @@ internal static class MenuEntryInjector
       if (e.key === 'Escape' && window.__mcEsc) window.__mcEsc(e);
     });
   }
+  if (typeof window.__mcUpdCount !== 'number') window.__mcUpdCount = 0;
+  var BADGE_CSS = ''
+    + '#__mc_entry .__mc_entry_lb{white-space:nowrap;flex-shrink:0;}'
+    + '#__mc_entry .__mc_upd_badge{display:inline-flex;align-items:center;gap:5px;margin-left:12px;padding:3px 9px 3px 8px;border-radius:999px;'
+    + 'background:linear-gradient(135deg,rgba(235,163,8,.22) 0%,rgba(196,118,12,.14) 100%);border:1px solid rgba(250,204,21,.48);'
+    + 'box-shadow:0 2px 10px rgba(0,0,0,.45),0 0 12px rgba(235,163,8,.18),inset 0 1px 0 rgba(255,243,199,.22);'
+    + 'color:#fde68a;font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.4px;line-height:1.15;'
+    + 'white-space:nowrap;flex-shrink:0;text-transform:none;text-shadow:0 1px 2px rgba(0,0,0,.85);pointer-events:none;'
+    + 'transition:border-color .2s ease,background .2s ease,box-shadow .2s ease,color .2s ease;animation:__mcUpdIn .28s ease-out both;}'
+    + '#__mc_entry .__mc_upd_dot{width:5.5px;height:5.5px;border-radius:50%;flex-shrink:0;background:#facc15;'
+    + 'box-shadow:0 0 7px rgba(250,204,21,.95);animation:__mcUpdPulse 2.2s ease-in-out infinite;}'
+    + '#__mc_entry .__mc_upd_num{color:#fff;font-weight:700;font-family:Consolas,monospace;font-size:11.5px;'
+    + 'text-shadow:0 0 8px rgba(250,204,21,.65),0 1px 2px rgba(0,0,0,.9);}'
+    + '#__mc_entry:hover .__mc_upd_badge{background:linear-gradient(135deg,rgba(235,163,8,.34) 0%,rgba(217,132,16,.22) 100%);'
+    + 'border-color:rgba(253,224,71,.82);color:#fef3c7;'
+    + 'box-shadow:0 2px 12px rgba(0,0,0,.5),0 0 18px rgba(250,204,21,.34),inset 0 1px 0 rgba(255,250,224,.36);}'
+    + '@keyframes __mcUpdPulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.42;transform:scale(.84);}}'
+    + '@keyframes __mcUpdIn{from{opacity:0;transform:translateX(-6px);}to{opacity:1;transform:translateX(0);}}'
+    + '@media (prefers-reduced-motion:reduce){#__mc_entry .__mc_upd_dot,#__mc_entry .__mc_upd_badge{animation:none;}}';
+  function syncBadge(btn, doc) {
+    if (!btn || !doc) return;
+    var n = window.__mcUpdCount || 0;
+    var badge = btn.querySelector('.__mc_upd_badge');
+    if (n <= 0) {
+      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+      return;
+    }
+    if (!badge) {
+      badge = doc.createElement('span');
+      badge.className = '__mc_upd_badge';
+      badge.setAttribute('role', 'status');
+      badge.setAttribute('aria-atomic', 'true');
+      var dot = doc.createElement('span');
+      dot.className = '__mc_upd_dot';
+      dot.setAttribute('aria-hidden', 'true');
+      var tx = doc.createElement('span');
+      tx.appendChild(doc.createTextNode('有 '));
+      var num = doc.createElement('span');
+      num.className = '__mc_upd_num';
+      tx.appendChild(num);
+      tx.appendChild(doc.createTextNode(' 个 Mod 有更新'));
+      badge.appendChild(dot);
+      badge.appendChild(tx);
+      btn.appendChild(badge);
+    }
+    var numEl = badge.querySelector('.__mc_upd_num');
+    if (numEl && numEl.textContent !== String(n)) numEl.textContent = String(n);
+  }
+  function syncAllBadges() {
+    var d1 = pd('/UI/MainUI/MainUI.html', 'MainUI');
+    if (d1) syncBadge(d1.getElementById('__mc_entry'), d1);
+    var d2 = pd('/UI/OutSetting/OutSetting.html', 'OutSetting');
+    if (d2) syncBadge(d2.getElementById('__mc_entry'), d2);
+  }
+  window.__mcSetUpdCount = function (n) {
+    window.__mcUpdCount = n > 0 ? (n | 0) : 0;
+    syncAllBadges();
+  };
   function install() {
   /* 锚点1 主菜单 MainUI：.menu 尾部 appendChild（排在「退出」后，CSS 无相邻/序数副作用，ANCHORS §一） */
   var d1 = pd('/UI/MainUI/MainUI.html', 'MainUI');
@@ -151,7 +221,8 @@ internal static class MenuEntryInjector
         + '#__mc_entry:hover .bar{background:linear-gradient(180deg,#a8d4ff,#5aa8ff);}'
         + '#__mc_entry .menu-text{color:#a9cdf5;}'
         + '#__mc_entry:hover .menu-text{color:#d6ecff;text-shadow:0 0 10px rgba(111,182,255,.55),2px 2px 4px rgba(0,0,0,.85);}'
-        + '#__mc_entry .menu-text::after{background:linear-gradient(90deg,#5aa8ff,rgba(90,168,255,0.15));}');
+        + '#__mc_entry .menu-text::after{background:linear-gradient(90deg,#5aa8ff,rgba(90,168,255,0.15));}'
+        + BADGE_CSS);
       var b1 = d1.createElement('button');
       b1.id = '__mc_entry';
       b1.className = 'menu-item';
@@ -164,6 +235,7 @@ internal static class MenuEntryInjector
       b1.addEventListener('click', function () { if (window.__mcOpen) window.__mcOpen(d1); });
       wireKey(d1);
       menu.appendChild(b1);
+      syncBadge(b1, d1);
     }
   }
   /* 锚点2 ESC 暂停菜单 OutSetting：insertBefore 沉底组（restart 行 v-if 消失时锚点自动退化为 .btn-exit） */
@@ -177,16 +249,19 @@ internal static class MenuEntryInjector
         + '#__mc_entry{border-left-color:#4f9fe0;color:#a9cdf5;}'
         + '#__mc_entry::before{background:linear-gradient(90deg,rgba(168,212,255,.33),rgba(168,212,255,.149) 68%,rgba(168,212,255,0)) top / 100% 1px no-repeat,'
         + 'linear-gradient(180deg,rgba(79,159,224,.311),rgba(79,159,224,.218) 50%,rgba(79,159,224,.138));}'
-        + '#__mc_entry:hover{border-left-color:#6fb6ff;color:#d6ecff;text-shadow:0 0 10px rgba(111,182,255,0.5);}');
+        + '#__mc_entry:hover{border-left-color:#6fb6ff;color:#d6ecff;text-shadow:0 0 10px rgba(111,182,255,0.5);}'
+        + BADGE_CSS);
       var b2 = d2.createElement('button');
       b2.id = '__mc_entry';
       b2.className = 'main-btn';
       b2.type = 'button';
       b2.setAttribute('data-interactive', '');
-      b2.textContent = 'MOD 管理';
+      var lb2 = d2.createElement('span'); lb2.className = '__mc_entry_lb'; lb2.textContent = 'MOD 管理';
+      b2.appendChild(lb2);
       b2.addEventListener('click', function () { if (window.__mcOpen) window.__mcOpen(d2); });
       wireKey(d2);
       list.insertBefore(b2, anchor);
+      syncBadge(b2, d2);
     }
   }
   }
