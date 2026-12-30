@@ -132,8 +132,8 @@
    * 任务 16：errView=错误日志视图开着；errRows=最近 MC_ERR_DATA.rows；errSel=选中行 guid；
    * errOpen={entryIdx:true}=堆栈展开态（切选/新数据清）；gameVer=MC_ERR_DATA 附带的游戏版本
    * （复制环境头用）；cfgStale=后台快照重渲被开着的 dd 下拉挡下（待下拉关闭后补渲，见 renderCfg）。 */
-  var S = { host: null, root: null, side: null, sideCtrl: null, sideFoot: null, seg: null, searchIn: null, searchClr: null, cfg: null, sub: null, toastEl: null, patchBtn: null, stageEl: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
-  var ST = { snap: null, sel: null, flt: 'all', q: '', pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null, stageWait: false, stageKey: '', stageMsg: null, cfgStale: false };
+  var S = { host: null, root: null, side: null, sideCtrl: null, sideFoot: null, seg: null, stFlt: null, searchIn: null, searchClr: null, cfg: null, sub: null, toastEl: null, patchBtn: null, stageEl: null, pendEl: null, pendTx: null, mbg: null, mdl: null, mdlRepoKey: null };
+  var ST = { snap: null, sel: null, flt: 'all', st: '', stKeep: Object.create(null), q: '', pend: null, repoData: null, dl: null, chkWaiting: false, ord: false, order: null, ordRows: null, ordSaving: false, uninstGuid: null, cfGuid: null, scan: null, patchOpen: false, scanWait: false, verKey: null, errView: false, errRows: null, errSel: null, errOpen: {}, gameVer: '', stageBusy: false, stageWant: null, stageWait: false, stageKey: '', stageMsg: null, cfgStale: false };
   var ORD = { src: null }; // v2 任务 9：拖拽源 guid（null=无拖拽会话；T10 带出①：改存 guid 防拖拽中键盘重排错位）
   var TH = Object.create(null); // 滑条 100ms 节流句柄表
   var uninstTimer = null;       // v2 任务 10：MC_UNINST_DATA 等待超时句柄
@@ -176,7 +176,7 @@
     /* 主体 + 侧栏 */
     + '#__mc_overlay .__mc-body{flex:1;display:flex;min-height:0;}'
     + '#__mc_overlay .__mc-side-wrap{width:316px;flex-shrink:0;background:var(--mc-side);border-right:1px solid var(--mc-line);display:flex;flex-direction:column;min-height:0;}'
-    + '#__mc_overlay .__mc-side-ctrl{padding:10px 10px 8px;border-bottom:1px solid var(--mc-line);display:flex;flex-direction:column;gap:8px;flex-shrink:0;}'
+    + '#__mc_overlay .__mc-side-ctrl{padding:10px 10px 0;border-bottom:1px solid var(--mc-line);display:flex;flex-direction:column;gap:8px;flex-shrink:0;}'
     + '#__mc_overlay .__mc-search{position:relative;display:flex;align-items:center;}'
     + '#__mc_overlay .__mc-search-ic{position:absolute;left:10px;top:50%;transform:translateY(-50%);z-index:1;display:inline-flex;align-items:center;justify-content:center;color:var(--mc-tx-3);pointer-events:none;}'
     + '#__mc_overlay .__mc-search-ic svg{width:14px;height:14px;display:block;}'
@@ -193,16 +193,37 @@
     + '#__mc_overlay .__mc-seg button.__mc-act{background:var(--mc-card-2);color:var(--mc-tx-1);box-shadow:0 1px 2px rgba(0,0,0,.35);}'
     + '#__mc_overlay .__mc-seg button.__mc-act[data-flt="ws"]{color:var(--mc-ws);}'
     + '#__mc_overlay .__mc-seg button.__mc-act[data-flt="bep"]{color:var(--mc-bep);}'
-    + '#__mc_overlay .__mc-seg-cnt{font-size:10.5px;opacity:.7;font-family:Consolas,monospace;}'
+    + '#__mc_overlay .__mc-seg-cnt{font-size:10.5px;opacity:.7;font-family:Consolas,monospace;font-variant-numeric:tabular-nums;}'
+    + '#__mc_overlay .__mc-stabs{display:flex;align-items:stretch;justify-content:space-between;gap:2px;margin-top:1px;}'
+    + '#__mc_overlay .__mc-stabs button{position:relative;border:0;background:transparent;color:var(--mc-tx-3);padding:4px 4px 8px;font-size:11.5px;font-weight:500;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;line-height:1.2;transition:color .15s;}'
+    + '#__mc_overlay .__mc-stabs button::after{content:"";position:absolute;left:2px;right:2px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:transparent;transition:background .15s;}'
+    + '#__mc_overlay .__mc-stabs button:hover{color:var(--mc-tx-2);}'
+    + '#__mc_overlay .__mc-stabs button:focus-visible{outline:2px solid var(--mc-amber);outline-offset:-2px;border-radius:4px;}'
+    + '#__mc_overlay .__mc-stab-cnt{font-size:10.5px;font-family:Consolas,monospace;opacity:.68;font-variant-numeric:tabular-nums;}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act{font-weight:600;}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act .__mc-stab-cnt{opacity:.95;}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st=""]{color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st=""]::after{background:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st="on"]{color:var(--mc-green);}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st="on"]::after{background:var(--mc-green);}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st="off"]{color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st="off"]::after{background:#cbd5e1;}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st="miss"]{color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-stabs button.__mc-act[data-st="miss"]::after{background:var(--mc-amber);}'
     + '#__mc_overlay .__mc-side{flex:1;overflow-y:auto;padding:6px 8px 10px;display:flex;flex-direction:column;gap:2px;min-height:0;}'
     + '#__mc_overlay .__mc-side>*{flex-shrink:0;}'
     + '#__mc_overlay .__mc-cat{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--mc-tx-3);letter-spacing:1px;padding:10px 8px 5px;}'
     + '#__mc_overlay .__mc-cat-cnt{font-family:Consolas,monospace;font-size:10.5px;background:rgba(255,255,255,.05);padding:1px 6px;border-radius:999px;color:var(--mc-tx-3);}'
-    + '#__mc_overlay .__mc-mod-row{position:relative;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;border-radius:10px;cursor:pointer;border:1px solid transparent;transition:background .14s,border-color .14s;}'
+    + '#__mc_overlay .__mc-mod-row{position:relative;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent;transition:background .14s,border-color .14s;}'
     + '#__mc_overlay .__mc-mod-row::before{content:"";position:absolute;left:2px;top:9px;bottom:9px;width:3px;border-radius:2px;background:transparent;transition:background .15s;}'
     + '#__mc_overlay .__mc-mod-row:hover{background:var(--mc-hover);}'
     + '#__mc_overlay .__mc-mod-row.__mc-sel{background:rgba(232,163,61,.11);border-color:rgba(232,163,61,.3);}'
     + '#__mc_overlay .__mc-mod-row.__mc-sel::before{background:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-mod-row.__mc-kept:not(.__mc-sel){background:rgba(255,255,255,.025);border:1px dashed rgba(255,255,255,.11);}'
+    + '#__mc_overlay .__mc-idx{width:22px;flex-shrink:0;text-align:center;font-family:Consolas,"Segoe UI",monospace;font-size:12.5px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;color:#8893a8;transition:color .14s;}'
+    + '#__mc_overlay .__mc-mod-row:hover .__mc-idx{color:var(--mc-tx-2);}'
+    + '#__mc_overlay .__mc-mod-row.__mc-off .__mc-idx,#__mc_overlay .__mc-mod-row.__mc-lock .__mc-idx{color:#6c778e;}'
+    + '#__mc_overlay .__mc-mod-row.__mc-sel .__mc-idx{color:var(--mc-amber);}'
     + '#__mc_overlay .__mc-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}'
     + '#__mc_overlay .__mc-row-top{display:flex;align-items:center;gap:5px;min-width:0;}'
     + '#__mc_overlay .__mc-nm{font-size:13.5px;font-weight:500;color:var(--mc-tx-1);flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
@@ -219,6 +240,7 @@
     + '#__mc_overlay .__mc-meta-tx.__mc-m-ws{color:#7dd3fc;}'
     + '#__mc_overlay .__mc-meta-tx.__mc-m-pv{color:var(--mc-amber);font-family:Consolas,monospace;}'
     + '#__mc_overlay .__mc-meta-tx.__mc-m-miss{color:var(--mc-tx-3);font-style:italic;}'
+    + '#__mc_overlay .__mc-meta-tx.__mc-m-ok{color:var(--mc-green);}'
     + '#__mc_overlay .__mc-tag{font-size:11px;line-height:16px;padding:0 5px;border-radius:4px;margin-left:5px;flex-shrink:0;white-space:nowrap;}'
     + '#__mc_overlay .__mc-tag-preview{color:var(--mc-amber);background:none;padding:0;font-family:Consolas,monospace;}'
     + '#__mc_overlay .__mc-tag-dev{color:var(--mc-tx-2);background:rgba(154,160,173,.14);}'
@@ -617,6 +639,12 @@
       + '<button type="button" class="__mc-act" data-flt="all">\u5168\u90e8 <span class="__mc-seg-cnt" data-cnt="all">0</span></button>'
       + '<button type="button" data-flt="ws">\u521b\u610f\u5de5\u574a <span class="__mc-seg-cnt" data-cnt="ws">0</span></button>'
       + '<button type="button" data-flt="bep">BepInEx <span class="__mc-seg-cnt" data-cnt="bep">0</span></button>'
+      + '</div>'
+      + '<div class="__mc-stabs" role="tablist" aria-label="\u6309\u72b6\u6001\u7b5b\u9009" id="__mc_stabs">'
+      + '<button type="button" class="__mc-act" data-st="" role="tab" aria-selected="true">\u5168\u90e8</button>'
+      + '<button type="button" data-st="on" role="tab" aria-selected="false">\u5df2\u542f\u7528 <span class="__mc-stab-cnt" data-stcnt="on">0</span></button>'
+      + '<button type="button" data-st="off" role="tab" aria-selected="false">\u5df2\u505c\u7528 <span class="__mc-stab-cnt" data-stcnt="off">0</span></button>'
+      + '<button type="button" data-st="miss" role="tab" aria-selected="false">\u672a\u5b89\u88c5 <span class="__mc-stab-cnt" data-stcnt="miss">0</span></button>'
       + '</div>';
     var side = doc.createElement('div'); side.className = '__mc-side'; side.id = '__mc_side';
     var sideFoot = doc.createElement('div'); sideFoot.className = '__mc-side-foot';
@@ -667,24 +695,35 @@
     ov.addEventListener('click', function (e) { if (e.target === ov) window.__mcClose(); });
 
     var seg = sideCtrl.querySelector('#__mc_seg');
+    var stFlt = sideCtrl.querySelector('#__mc_stabs');
     var searchIn = sideCtrl.querySelector('#__mc_search_in');
     var searchClr = sideCtrl.querySelector('#__mc_search_clr');
     seg.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button[data-flt]') : null;
       if (!b) return;
       ST.flt = b.getAttribute('data-flt');
+      ST.stKeep = Object.create(null);
       var bs = seg.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('__mc-act', bs[i] === b);
       renderSide();
     });
+    stFlt.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button[data-st]') : null;
+      if (!b) return;
+      ST.st = b.getAttribute('data-st') || '';
+      ST.stKeep = Object.create(null);
+      renderSide();
+    });
     searchIn.addEventListener('input', function () {
       ST.q = (searchIn.value || '').trim();
+      ST.stKeep = Object.create(null);
       searchClr.classList.toggle('__mc-show', ST.q.length > 0);
       renderSide();
     });
     searchClr.addEventListener('click', function (e) {
       e.stopPropagation();
       ST.q = ''; searchIn.value = '';
+      ST.stKeep = Object.create(null);
       searchClr.classList.remove('__mc-show');
       renderSide();
     });
@@ -700,7 +739,7 @@
     wireSide(side);
     wireCfg(cfg);
 
-    S.side = side; S.sideCtrl = sideCtrl; S.sideFoot = sideFoot; S.seg = seg; S.searchIn = searchIn; S.searchClr = searchClr;
+    S.side = side; S.sideCtrl = sideCtrl; S.sideFoot = sideFoot; S.seg = seg; S.stFlt = stFlt; S.searchIn = searchIn; S.searchClr = searchClr;
     S.cfg = cfg; S.sub = sub; S.toastEl = toastEl; S.patchBtn = patchBtn; S.chkBtn = chk; S.stageEl = stage;
     S.pendEl = pendEl; S.pendTx = pendEl.querySelector('#__mc_pend_tx'); S.mbg = mbg; S.mdl = mdl;
     return ov;
@@ -889,20 +928,34 @@
   function sideMetaHtml(m) {
     if (m.stage === 'preview') return '<span class="__mc-meta-tx __mc-m-pv">preview</span>';
     if (m.stage === 'dev') return '<span class="__mc-meta-tx">\u5f00\u53d1</span>';
+    var rr = m.missing ? repoRowOfGuid(m.guid) : null;
     if (isWsMod(m)) {
-      if (m.missing) return '<span class="__mc-meta-tx __mc-m-miss">\u672a\u5b89\u88c5</span>';
-      if (m.standby) return '<span class="__mc-meta-tx">\u5f85\u91cd\u542f\u52a0\u8f7d</span>';
+      if (m.missing) return rr && rr.pending
+        ? '<span class="__mc-meta-tx __mc-m-pv">\u5f85\u91cd\u542f\u5b89\u88c5</span>'
+        : '<span class="__mc-meta-tx __mc-m-miss">\u672a\u5b89\u88c5</span>';
+      if (m.standby) return '<span class="__mc-meta-tx __mc-m-ok">\u5f85\u91cd\u542f\u52a0\u8f7d</span>';
       if (m.wsOver) return '<span class="__mc-meta-tx __mc-m-warn">\u672c\u5730\u8986\u76d6\u5de5\u574a</span>';
       if (m.scriptPend) return '<span class="__mc-meta-tx __mc-m-warn">\u5f85\u786e\u8ba4\u811a\u672c</span>';
       if (m.wsSource === 'workshop') return '<span class="__mc-meta-tx __mc-m-ws">Steam \u8ba2\u9605</span>';
       return '<span class="__mc-meta-tx">\u672c\u5730\u526f\u672c</span>';
     }
-    if (m.missing) return '<span class="__mc-meta-tx __mc-m-miss">\u672a\u5b89\u88c5</span>';
+    if (m.missing) return rr && rr.pending
+      ? '<span class="__mc-meta-tx __mc-m-pv">\u5f85\u91cd\u542f\u5b89\u88c5</span>'
+      : '<span class="__mc-meta-tx __mc-m-miss">\u672a\u5b89\u88c5</span>';
     if (m.disabled) return '<span class="__mc-meta-tx">\u5df2\u505c\u7528</span>';
-    if (m.standby) return '<span class="__mc-meta-tx">\u5f85\u91cd\u542f</span>';
+    if (m.standby) return '<span class="__mc-meta-tx __mc-m-ok">\u5f85\u91cd\u542f\u52a0\u8f7d</span>';
     return m.ver ? '<span class="__mc-meta-tx">v' + esc(m.ver) + '</span>' : '';
   }
-  function matchSideFilter(m) {
+  function keepInStFilter(guid) {
+    if (ST.st && guid) ST.stKeep[guid] = true;
+  }
+  function modState(m) {
+    if (!m || m.missing) return 'miss';
+    if (m.standby || m.noToggle) return 'on';
+    if (m.scriptPend || m.noEnable) return 'off';
+    return m.enabled ? 'on' : 'off';
+  }
+  function matchSideBase(m) {
     var k = isWsMod(m) ? 'ws' : 'bep';
     if (ST.flt !== 'all' && k !== ST.flt) return false;
     if (ST.q) {
@@ -912,23 +965,54 @@
     }
     return true;
   }
-  function updateSideFilterCounts(ms, ts) {
-    if (!S.seg) return;
-    var all = ms.concat(ts), ws = 0, bep = 0;
-    for (var i = 0; i < all.length; i++) if (isWsMod(all[i])) ws++; else bep++;
-    var ca = S.seg.querySelector('[data-cnt="all"]'), cw = S.seg.querySelector('[data-cnt="ws"]'), cb = S.seg.querySelector('[data-cnt="bep"]');
-    if (ca) ca.textContent = String(all.length);
-    if (cw) cw.textContent = String(ws);
-    if (cb) cb.textContent = String(bep);
+  function matchSideFilter(m) {
+    if (!matchSideBase(m)) return false;
+    if (!ST.st) return true;
+    return modState(m) === ST.st || !!ST.stKeep[m.guid];
   }
-  function sideRowHtml(m, isTp) {
+  function updateSideFilterCounts(ms, ts) {
+    var all = ms.concat(ts), ws = 0, bep = 0, on = 0, off = 0, miss = 0;
+    for (var i = 0; i < all.length; i++) {
+      var m = all[i];
+      if (isWsMod(m)) ws++; else bep++;
+      if (matchSideBase(m)) {
+        var st = modState(m);
+        if (st === 'on') on++;
+        else if (st === 'off') off++;
+        else miss++;
+      }
+    }
+    if (S.seg) {
+      var ca = S.seg.querySelector('[data-cnt="all"]'), cw = S.seg.querySelector('[data-cnt="ws"]'), cb = S.seg.querySelector('[data-cnt="bep"]');
+      if (ca) ca.textContent = String(all.length);
+      if (cw) cw.textContent = String(ws);
+      if (cb) cb.textContent = String(bep);
+      var sbs = S.seg.querySelectorAll('button[data-flt]');
+      for (var si = 0; si < sbs.length; si++) sbs[si].classList.toggle('__mc-act', sbs[si].getAttribute('data-flt') === ST.flt);
+    }
+    if (S.stFlt) {
+      var co = S.stFlt.querySelector('[data-stcnt="on"]'), cf = S.stFlt.querySelector('[data-stcnt="off"]'), cm = S.stFlt.querySelector('[data-stcnt="miss"]');
+      if (co) co.textContent = String(on);
+      if (cf) cf.textContent = String(off);
+      if (cm) cm.textContent = String(miss);
+      var bs = S.stFlt.querySelectorAll('button[data-st]');
+      for (var j = 0; j < bs.length; j++) {
+        var act = (bs[j].getAttribute('data-st') || '') === ST.st;
+        bs[j].classList.toggle('__mc-act', act);
+        bs[j].setAttribute('aria-selected', act ? 'true' : 'false');
+      }
+    }
+  }
+  function sideRowHtml(m, isTp, idx) {
     var swHtml;
     if (isTp) {
-      swHtml = m.noEnable
-        ? '<span class="__mc-mini-sw __mc-lock" title="\u9884\u89c8\u7248 mod\uff1a\u5207\u5230\u9884\u89c8\u7248\u540e\u624d\u80fd\u542f\u7528"></span>'
-        : (m.scriptPend
-          ? '<span class="__mc-mini-sw __mc-lock" title="\u542b Lua \u811a\u672c\u5f85\u786e\u8ba4"></span>'
-          : swBtn(m.enabled, ' data-act="toggle" data-guid="' + esc(m.guid) + '"'));
+      swHtml = m.standby
+        ? '<span class="__mc-mini-sw __mc-on __mc-lock" title="\u5df2\u6062\u590d\uff1a\u4e0b\u6b21\u542f\u52a8\u52a0\u8f7d"></span>'
+        : (m.noEnable
+          ? '<span class="__mc-mini-sw __mc-lock" title="\u9884\u89c8\u7248 mod\uff1a\u5207\u5230\u9884\u89c8\u7248\u540e\u624d\u80fd\u542f\u7528"></span>'
+          : (m.scriptPend
+            ? '<span class="__mc-mini-sw __mc-lock" title="\u542b Lua \u811a\u672c\u5f85\u786e\u8ba4"></span>'
+            : swBtn(m.enabled, ' data-act="toggle" data-guid="' + esc(m.guid) + '"')));
     } else {
       swHtml = m.missing
         ? '<span class="__mc-mini-sw __mc-lock" title="\u672a\u5b89\u88c5"></span>'
@@ -940,8 +1024,10 @@
               ? '<span class="__mc-mini-sw __mc-lock" title="\u542b Lua \u811a\u672c\u5f85\u786e\u8ba4"></span>'
               : swBtn(m.enabled, ' data-act="toggle" data-guid="' + esc(m.guid) + '"'))));
     }
+    var keptDiff = !!(ST.st && ST.stKeep[m.guid] && modState(m) !== ST.st);
     return '<div class="__mc-mod-row' + (m.enabled ? '' : ' __mc-off')
-      + (ST.sel === m.guid ? ' __mc-sel' : '') + '" data-interactive data-guid="' + esc(m.guid) + '">'
+      + (ST.sel === m.guid ? ' __mc-sel' : '') + (keptDiff ? ' __mc-kept' : '') + '" data-interactive data-guid="' + esc(m.guid) + '">'
+      + '<span class="__mc-idx">' + (idx + 1) + '</span>'
       + '<div class="__mc-row-main">'
       +   '<div class="__mc-row-top"><span class="__mc-nm" title="' + esc(m.name) + '">' + esc(m.name) + '</span></div>'
       +   '<div class="__mc-row-meta">' + kindBadgeHtml(isWsMod(m) ? 'ws' : 'bep') + sideMetaHtml(m) + '</div>'
@@ -961,10 +1047,10 @@
     var h = shellWarnHtml();
     h += '<div class="__mc-cat">\u5957\u4ef6 MOD <span class="__mc-cat-cnt">' + msF.length + '</span></div>';
     if (!msF.length) h += '<div class="__mc-tp-empty">\u65e0\u5339\u914d\u5957\u4ef6 Mod</div>';
-    else for (var i = 0; i < msF.length; i++) h += sideRowHtml(msF[i], false);
+    else for (var i = 0; i < msF.length; i++) h += sideRowHtml(msF[i], false, i);
     h += '<div class="__mc-cat" style="margin-top:4px">\u7b2c\u4e09\u65b9 MOD <span class="__mc-cat-cnt">' + tsF.length + '</span></div>';
     if (!tsF.length) h += '<div class="__mc-tp-empty">' + (ts.length ? '\u65e0\u5339\u914d\u7b2c\u4e09\u65b9 Mod' : '\uff08\u6682\u65e0\u7b2c\u4e09\u65b9 mod \u63a5\u5165\uff09') + '</div>';
-    else for (var j = 0; j < tsF.length; j++) h += sideRowHtml(tsF[j], true);
+    else for (var j = 0; j < tsF.length; j++) h += sideRowHtml(tsF[j], true, j);
     S.side.innerHTML = h;
     if (S.sideFoot) S.sideFoot.innerHTML = '<button type="button" class="__mc-btn __mc-btn-mini" data-act="ordtoggle">' + icSvg('sort') + 'BepInEx \u52a0\u8f7d\u6392\u5e8f</button>';
   }
@@ -3020,6 +3106,7 @@
       if (rr && rr.pending) { toastRaw('\u5df2\u5728\u5f85\u751f\u6548\u961f\u5217\u4e2d', '\u91cd\u542f\u6e38\u620f\u540e\u81ea\u52a8\u5b89\u88c5', 'info'); return; }
       if (!rr || rr.remote == null) { toastRaw('\u6682\u65e0\u5b89\u88c5\u5305\u4fe1\u606f', '\u8bf7\u5148\u70b9\u53f3\u4e0a\u300c\u68c0\u67e5\u66f4\u65b0\u300d\u540e\u518d\u8bd5', 'info'); return; }
       S.mdlRepoKey = rr.repoKey;
+      keepInStFilter(m.guid);
       window.__mcOutbox.push({ type: 'MC_INST', repoKey: rr.repoKey });
       if (setModal(updModalDlHtml(rr, null))) {
         var tx = S.mdl.querySelector('#__mc_dltx');
@@ -3067,6 +3154,7 @@
     var ok = S.mdl && S.mdl.querySelector('[data-mact="ws-script-ok"]');
     if (ok) ok.addEventListener('click', function (e) {
       e.stopPropagation();
+      keepInStFilter(m.guid);
       window.__mcOutbox.push({ type: 'MC_WS_CONFIRM_SCRIPT', guid: m.guid });
       closeModal();
     });
@@ -3269,6 +3357,7 @@
       e.stopPropagation();
       var row = repoRowOf(S.mdlRepoKey);
       if (!row) return;
+      if (row.guid) keepInStFilter(row.guid);
       window.__mcOutbox.push({
         type: (row.local == null || row.status === 'install') ? 'MC_INST' : 'MC_UPD',
         repoKey: row.repoKey,
@@ -3638,6 +3727,7 @@
     if (!m) return;
     if (isWsMod(m)) {
       if (m.scriptPend) { openWsScriptModal(m); return; }
+      keepInStFilter(guid);
       m.enabled = !m.enabled;
       renderSide(); renderCfg();
       window.__mcOutbox.push({ type: 'MC_TOGGLE_MOD', guid: guid, enabled: m.enabled });
@@ -3650,6 +3740,7 @@
       toastRaw(m.name + ' \u662f\u9884\u89c8\u7248 mod', '\u5207\u5230\u9884\u89c8\u7248\u540e\u624d\u80fd\u542f\u7528', 'info');
       return;
     }
+    keepInStFilter(guid);
     var wasDisabled = !!m.disabled; // 已停用（dll 已改名）：启用要重启才加载
     m.enabled = !m.enabled;
     renderSide(); renderCfg();
@@ -4322,7 +4413,7 @@
   window.__mcClose = function () {
     if (!S.root) return;
     var el = S.root;
-    S.root = null; S.side = S.sideCtrl = S.sideFoot = S.seg = S.searchIn = S.searchClr = S.cfg = S.sub = S.toastEl = null;
+    S.root = null; S.side = S.sideCtrl = S.sideFoot = S.seg = S.stFlt = S.searchIn = S.searchClr = S.cfg = S.sub = S.toastEl = null;
     S.patchBtn = null;
     S.pendEl = null; S.pendTx = null; S.mbg = null; S.mdl = null; S.mdlRepoKey = null; // v2 任务 7/8：弹窗/待生效条随面板拆
     ST.uninstGuid = null; clearUninstTimer(); // v2 任务 10：卸载明细等待随面板拆终止
@@ -4331,7 +4422,7 @@
     clearStageWait(); // v2.5.0：切换等待随面板拆终止（重开按快照实际状态显示）
     ST.stageWait = false; ST.stageMsg = null; ST.stageKey = '';
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12：碰撞汇总弹窗态随面板拆清
-    ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16：错误视图随面板拆复位（重开经头部按钮重拉）
+    ST.errView = false; ST.errSel = null; ST.errOpen = {}; ST.stKeep = Object.create(null); // 任务 16：错误视图随面板拆复位（重开经头部按钮重拉）
     ORD.src = null; // v2 任务 9：面板拆=拖拽会话终止（重开面板需重新 dragstart）
     if (el.isConnected && el.parentNode) el.parentNode.removeChild(el);
     /* 关闭即清节流句柄（评审备忘 3）：撤销未触发的 trailing 补发，面板关闭后不再发消息 */
@@ -4369,7 +4460,7 @@
         && S.host.defaultView.frameElement && S.host.defaultView.frameElement.isConnected);
     } catch (e) { alive = false; }
     if (alive) return;
-    S.root = null; S.side = S.sideCtrl = S.sideFoot = S.seg = S.searchIn = S.searchClr = S.cfg = S.sub = S.toastEl = null;
+    S.root = null; S.side = S.sideCtrl = S.sideFoot = S.seg = S.stFlt = S.searchIn = S.searchClr = S.cfg = S.sub = S.toastEl = null;
     S.patchBtn = null;
     S.pendEl = null; S.pendTx = null; S.mbg = null; S.mdl = null; S.mdlRepoKey = null; // v2 任务 7/8
     ST.uninstGuid = null; clearUninstTimer(); // v2 任务 10
@@ -4378,7 +4469,7 @@
     clearStageWait(); // v2.5.0
     ST.stageWait = false; ST.stageMsg = null; ST.stageKey = '';
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12
-    ST.errView = false; ST.errSel = null; ST.errOpen = {}; // 任务 16
+    ST.errView = false; ST.errSel = null; ST.errOpen = {}; ST.stKeep = Object.create(null); // 任务 16
     ORD.src = null; // v2 任务 9
     for (var id in TH) if (TH[id] && TH[id].timer != null) clearTimeout(TH[id].timer);
     TH = Object.create(null);

@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModCenter 状态筛选重构原型 · 底线页签 + 操作后原地保留</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+#__mc_overlay{
+  --mc-scrim:rgba(5,7,12,.86);
+  --mc-bg:#11141c;
+  --mc-side:#151923;
+  --mc-card:#1a1f2c;
+  --mc-card-2:#1f2535;
+  --mc-input:#0d1017;
+  --mc-hover:rgba(255,255,255,.045);
+  --mc-line:rgba(255,255,255,.08);
+  --mc-line-2:rgba(255,255,255,.14);
+  --mc-tx-1:#f1f3f8;
+  --mc-tx-2:#a6b0c4;
+  --mc-tx-3:#7f8a9f;
+  --mc-amber:#e8a33d;
+  --mc-amber-bg:rgba(232,163,61,.13);
+  --mc-amber-bd:rgba(232,163,61,.38);
+  --mc-ws:#38bdf8;
+  --mc-ws-bg:rgba(56,189,248,.12);
+  --mc-ws-bd:rgba(56,189,248,.32);
+  --mc-bep:#a5b4fc;
+  --mc-bep-bg:rgba(165,180,252,.10);
+  --mc-bep-bd:rgba(165,180,252,.24);
+  --mc-green:#34d399;
+  --mc-blue:#60a5fa;
+  --mc-red:#f87171;
+  --mc-org:#fb923c;
+  --mc-purp:#c084fc;
+  position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 25% 15%,#1a2234 0%,#0b0e15 70%);
+  font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--mc-tx-1);user-select:none;
+}
+#__mc_panel{
+  width:min(1180px,94vw);height:min(800px,90vh);
+  background:var(--mc-bg);border:1px solid var(--mc-line-2);border-radius:16px;
+  display:flex;flex-direction:column;overflow:hidden;position:relative;
+  box-shadow:0 28px 90px rgba(0,0,0,.82),0 0 0 1px rgba(255,255,255,.04) inset;
+}
+
+/* 顶栏 */
+.__mc-head{
+  display:flex;align-items:center;gap:12px;height:56px;padding:0 18px;flex-shrink:0;
+  background:linear-gradient(180deg,#1e2433 0%,#181d2a 100%);
+  border-bottom:1px solid var(--mc-line);
+}
+.__mc-brand{display:flex;align-items:center;gap:10px;}
+.__mc-brand-ic{
+  width:30px;height:30px;border-radius:8px;
+  background:linear-gradient(135deg,rgba(232,163,61,.24),rgba(232,163,61,.06));
+  border:1px solid var(--mc-amber-bd);color:var(--mc-amber);
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.__mc-brand-ic svg{width:17px;height:17px;}
+.__mc-title{font-size:15.5px;letter-spacing:1.2px;font-weight:700;}
+.__mc-ver-pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+  background:rgba(255,255,255,.045);border:1px solid var(--mc-line);
+  font-size:11.5px;font-family:Consolas,monospace;color:var(--mc-tx-2);
+}
+.__mc-head-tip{margin-left:auto;font-size:12px;color:var(--mc-tx-3);}
+.__mc-head-tip b{color:var(--mc-amber);font-weight:600;}
+
+/* 主体 */
+.__mc-body{flex:1;display:flex;min-height:0;}
+
+/* 左侧栏 */
+.__mc-side-wrap{
+  width:316px;flex-shrink:0;background:var(--mc-side);
+  border-right:1px solid var(--mc-line);
+  display:flex;flex-direction:column;min-height:0;
+}
+
+/* 顶部筛选控制区：搜索框 + 来源分段条 + 贴底极简底线页签（零多余外框） */
+.__mc-side-ctrl{
+  padding:10px 10px 0;
+  border-bottom:1px solid var(--mc-line);
+  display:flex;flex-direction:column;gap:8px;flex-shrink:0;
+}
+.__mc-search{position:relative;display:flex;align-items:center;}
+.__mc-search-ic{
+  position:absolute;left:10px;top:50%;transform:translateY(-50%);
+  color:var(--mc-tx-3);display:inline-flex;pointer-events:none;
+}
+.__mc-search-ic svg{width:14px;height:14px;}
+.__mc-search input{
+  width:100%;background:var(--mc-input);border:1px solid var(--mc-line);
+  color:var(--mc-tx-1);border-radius:8px;padding:6px 26px 6px 29px;
+  font-size:12.5px;font-family:inherit;outline:none;transition:border-color .15s;
+}
+.__mc-search input::placeholder{color:var(--mc-tx-3);}
+.__mc-search input:focus{border-color:var(--mc-amber-bd);}
+.__mc-search-clr{
+  position:absolute;right:6px;width:20px;height:20px;border:0;background:transparent;
+  color:var(--mc-tx-3);cursor:pointer;display:none;align-items:center;justify-content:center;border-radius:4px;
+}
+.__mc-search-clr.__mc-show{display:inline-flex;}
+.__mc-search-clr:hover{color:var(--mc-tx-1);background:rgba(255,255,255,.07);}
+.__mc-search-clr svg{width:12px;height:12px;}
+
+/* 来源分段条（实体主层级） */
+.__mc-seg{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:3px;
+  background:var(--mc-input);padding:3px;border-radius:8px;border:1px solid var(--mc-line);
+}
+.__mc-seg button{
+  border:0;background:transparent;color:var(--mc-tx-3);border-radius:6px;
+  padding:4px;font-size:11.5px;font-weight:500;cursor:pointer;font-family:inherit;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  transition:background .15s,color .15s;white-space:nowrap;
+}
+.__mc-seg button:hover{color:var(--mc-tx-2);}
+.__mc-seg button.__mc-act{background:var(--mc-card-2);color:var(--mc-tx-1);box-shadow:0 1px 2px rgba(0,0,0,.35);}
+.__mc-seg button.__mc-act[data-flt="ws"]{color:var(--mc-ws);}
+.__mc-seg button.__mc-act[data-flt="bep"]{color:var(--mc-bep);}
+.__mc-seg-cnt{font-size:10.5px;opacity:.7;font-family:Consolas,monospace;font-variant-numeric:tabular-nums;}
+
+/* ★ 新设计：极简底线状态页签（直接贴合控制区底边，无额外圆胶囊框，含「全部」） */
+.__mc-stabs{
+  display:flex;align-items:stretch;justify-content:space-between;gap:2px;
+  margin-top:1px;
+}
+.__mc-stabs button{
+  position:relative;border:0;background:transparent;
+  color:var(--mc-tx-3);
+  padding:4px 4px 8px;
+  font-size:11.5px;font-weight:500;cursor:pointer;font-family:inherit;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  white-space:nowrap;line-height:1.2;
+  transition:color .15s;
+}
+.__mc-stabs button::after{
+  content:"";position:absolute;left:2px;right:2px;bottom:-1px;height:2px;
+  border-radius:2px 2px 0 0;background:transparent;
+  transition:background .15s;
+}
+.__mc-stabs button:hover{color:var(--mc-tx-2);}
+.__mc-stabs button:focus-visible{outline:2px solid var(--mc-amber);outline-offset:-2px;border-radius:4px;}
+.__mc-stab-cnt{
+  font-size:10.5px;font-family:Consolas,monospace;opacity:.68;
+  font-variant-numeric:tabular-nums;
+}
+.__mc-stabs button.__mc-act{font-weight:600;}
+.__mc-stabs button.__mc-act .__mc-stab-cnt{opacity:.95;}
+.__mc-stabs button.__mc-act[data-st=""]{color:var(--mc-tx-1);}
+.__mc-stabs button.__mc-act[data-st=""]::after{background:var(--mc-amber);}
+.__mc-stabs button.__mc-act[data-st="on"]{color:var(--mc-green);}
+.__mc-stabs button.__mc-act[data-st="on"]::after{background:var(--mc-green);}
+.__mc-stabs button.__mc-act[data-st="off"]{color:var(--mc-tx-1);}
+.__mc-stabs button.__mc-act[data-st="off"]::after{background:#cbd5e1;}
+.__mc-stabs button.__mc-act[data-st="miss"]{color:var(--mc-amber);}
+.__mc-stabs button.__mc-act[data-st="miss"]::after{background:var(--mc-amber);}
+
+/* 列表区 */
+.__mc-side{
+  flex:1;overflow-y:auto;padding:6px 8px 10px;
+  display:flex;flex-direction:column;gap:2px;min-height:0;
+}
+.__mc-side::-webkit-scrollbar{width:6px;}
+.__mc-side::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:999px;}
+.__mc-cat{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;font-weight:600;color:var(--mc-tx-3);letter-spacing:1px;
+  padding:10px 8px 5px;
+}
+.__mc-cat-cnt{
+  font-family:Consolas,monospace;font-size:10.5px;
+  background:rgba(255,255,255,.05);padding:1px 6px;border-radius:999px;color:var(--mc-tx-3);
+}
+.__mc-mod-row{
+  position:relative;display:flex;align-items:center;gap:10px;
+  padding:9px 10px 9px 10px;border-radius:10px;cursor:pointer;
+  border:1px solid transparent;transition:background .14s,border-color .14s;
+  flex-shrink:0;
+}
+.__mc-idx{
+  width:22px;flex-shrink:0;text-align:center;
+  font-family:Consolas,"Segoe UI",monospace;font-size:12.5px;font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums;color:#8893a8;
+  transition:color .14s;
+}
+.__mc-mod-row:hover .__mc-idx{color:var(--mc-tx-2);}
+.__mc-mod-row.__mc-off .__mc-idx{color:#6c778e;}
+.__mc-mod-row.__mc-sel .__mc-idx{color:var(--mc-amber);}
+.__mc-mod-row::before{
+  content:"";position:absolute;left:2px;top:9px;bottom:9px;width:3px;border-radius:2px;
+  background:transparent;transition:background .15s;
+}
+.__mc-mod-row:hover{background:var(--mc-hover);}
+.__mc-mod-row.__mc-sel{background:rgba(232,163,61,.11);border-color:rgba(232,163,61,.3);}
+.__mc-mod-row.__mc-sel::before{background:var(--mc-amber);}
+/* 筛选中原地变更留存态：柔和虚线框提示“已变更，切换页签后归类”，绝不突然消失 */
+.__mc-mod-row.__mc-kept:not(.__mc-sel){
+  background:rgba(255,255,255,.025);
+  border-color:rgba(255,255,255,.11);
+  border-style:dashed;
+}
+.__mc-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
+.__mc-row-top{display:flex;align-items:center;gap:6px;min-width:0;}
+.__mc-nm{font-size:13.5px;font-weight:500;color:var(--mc-tx-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.__mc-mod-row.__mc-off .__mc-nm{color:var(--mc-tx-3);}
+.__mc-row-meta{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;}
+.__mc-kind{
+  display:inline-flex;align-items:center;gap:3px;flex-shrink:0;
+  font-size:10.5px;font-weight:600;line-height:1;padding:2px 6px;border-radius:5px;white-space:nowrap;
+}
+.__mc-kind svg{width:10px;height:10px;}
+.__mc-kind-ws{color:var(--mc-ws);background:var(--mc-ws-bg);border:1px solid var(--mc-ws-bd);}
+.__mc-kind-bep{color:var(--mc-bep);background:var(--mc-bep-bg);border:1px solid var(--mc-bep-bd);}
+.__mc-mod-row.__mc-off .__mc-kind{opacity:.68;}
+.__mc-meta-tx{font-size:11px;color:var(--mc-tx-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.__mc-meta-tx.__mc-m-ws{color:#7dd3fc;}
+.__mc-meta-tx.__mc-m-miss{color:var(--mc-tx-3);font-style:italic;}
+.__mc-meta-tx.__mc-m-pend{color:var(--mc-amber);font-weight:500;}
+.__mc-meta-tx.__mc-m-ok{color:var(--mc-green);}
+
+.__mc-sw{
+  width:34px;height:19px;border-radius:999px;background:#374054;
+  position:relative;cursor:pointer;flex-shrink:0;border:1px solid rgba(255,255,255,.08);
+  appearance:none;outline:none;transition:background .16s,border-color .16s;
+}
+.__mc-sw::after{
+  content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;
+  background:#e2e8f0;box-shadow:0 1px 3px rgba(0,0,0,.45);transition:transform .16s,background .16s;
+}
+.__mc-sw.__mc-on{background:#22c55e;border-color:rgba(52,211,153,.5);}
+.__mc-sw.__mc-on::after{transform:translateX(15px);background:#fff;}
+.__mc-sw.__mc-lock{opacity:.38;cursor:not-allowed;pointer-events:none;}
+
+.__mc-tp-empty{padding:12px;font-size:12px;color:var(--mc-tx-3);text-align:center;}
+
+.__mc-side-foot{padding:9px 10px;border-top:1px solid var(--mc-line);background:rgba(0,0,0,.14);flex-shrink:0;}
+.__mc-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:rgba(255,255,255,.035);border:1px solid var(--mc-line-2);
+  color:var(--mc-tx-2);border-radius:8px;padding:6px 12px;
+  font-size:12px;font-weight:500;cursor:pointer;font-family:inherit;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.__mc-btn:hover{border-color:var(--mc-amber-bd);color:var(--mc-tx-1);background:rgba(255,255,255,.06);}
+.__mc-btn-pri{border-color:var(--mc-amber-bd);color:#12151d;background:linear-gradient(180deg,#f2b24e 0%,#e29930 100%);font-weight:600;}
+.__mc-btn-pri:hover{filter:brightness(1.07);color:#0d1017;}
+.__mc-side-foot button{width:100%;}
+.__mc-side-foot svg{width:14px;height:14px;}
+
+/* 右侧详情区（展示交互说明与模拟安装/启用效果） */
+.__mc-cfg{flex:1;overflow-y:auto;padding:20px 26px;min-width:0;display:flex;flex-direction:column;gap:14px;}
+.__mc-card{background:var(--mc-card);border:1px solid var(--mc-line);border-radius:12px;padding:16px 18px;}
+.__mc-card h2{font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.__mc-card h3{font-size:13.5px;font-weight:600;color:var(--mc-amber);margin-bottom:8px;}
+.__mc-card p,.__mc-card li{font-size:13px;color:var(--mc-tx-2);line-height:1.7;}
+.__mc-card ul{padding-left:18px;display:flex;flex-direction:column;gap:4px;}
+.__mc-acts{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;}
+.__mc-badge-tag{
+  display:inline-flex;align-items:center;gap:4px;font-size:11.5px;
+  padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.05);color:var(--mc-tx-2);
+}
+.__mc-badge-tag.ok{color:var(--mc-green);background:rgba(52,211,153,.12);}
+.__mc-badge-tag.warn{color:var(--mc-amber);background:var(--mc-amber-bg);}
+
+/* 底部图例条 */
+.__mc-foot{
+  display:flex;align-items:center;gap:14px;padding:0 16px;height:36px;flex-shrink:0;
+  background:#141822;border-top:1px solid var(--mc-line);font-size:11.5px;color:var(--mc-tx-3);
+}
+.__mc-lg{display:inline-flex;align-items:center;gap:12px;}
+.__mc-lg span{display:inline-flex;align-items:center;gap:4px;}
+.__mc-lg svg{width:13px;height:13px;}
+.__mc-b-now{color:var(--mc-green);} .__mc-b-reload{color:var(--mc-blue);} .__mc-b-reboot{color:var(--mc-red);} .__mc-b-cfg{color:var(--mc-purp);}
+
+/* Toast */
+.__mc-toast{
+  position:absolute;left:50%;bottom:48px;transform:translate(-50%,10px);opacity:0;pointer-events:none;
+  background:#1f2636;border:1px solid var(--mc-line-2);border-radius:10px;
+  padding:8px 14px;font-size:12.5px;color:var(--mc-tx-1);
+  box-shadow:0 14px 36px rgba(0,0,0,.6);transition:opacity .18s,transform .18s;
+  display:flex;flex-direction:column;gap:2px;align-items:center;
+}
+.__mc-toast.__mc-show{opacity:1;transform:translate(-50%,0);}
+.__mc-toast small{font-size:11px;color:var(--mc-tx-2);}
+</style>
+</head>
+<body>
+<div id="__mc_overlay">
+  <div id="__mc_panel">
+    <div class="__mc-head">
+      <div class="__mc-brand">
+        <span class="__mc-brand-ic" id="ic-brand"></span>
+        <div class="__mc-title">MOD 管理中心</div>
+      </div>
+      <div class="__mc-ver-pill">v2.7.2 / release ▾</div>
+      <div class="__mc-head-tip">交互原型 · 试试在 <b>已停用 / 未安装</b> 里启用或安装，观察原地保留效果</div>
+    </div>
+
+    <div class="__mc-body">
+      <div class="__mc-side-wrap">
+        <div class="__mc-side-ctrl">
+          <div class="__mc-search">
+            <span class="__mc-search-ic" id="ic-search"></span>
+            <input type="text" id="q" placeholder="搜索 Mod 名称或作者…">
+            <button type="button" class="__mc-search-clr" id="qclr" aria-label="清空搜索"></button>
+          </div>
+          <div class="__mc-seg" role="tablist" aria-label="按类型筛选" id="seg">
+            <button type="button" class="__mc-act" data-flt="all">全部 <span class="__mc-seg-cnt" id="c-all">0</span></button>
+            <button type="button" data-flt="ws">创意工坊 <span class="__mc-seg-cnt" id="c-ws">0</span></button>
+            <button type="button" data-flt="bep">BepInEx <span class="__mc-seg-cnt" id="c-bep">0</span></button>
+          </div>
+          <div class="__mc-stabs" role="tablist" aria-label="按状态筛选" id="stabs">
+            <button type="button" class="__mc-act" data-st="" role="tab" aria-selected="true">全部</button>
+            <button type="button" data-st="on" role="tab" aria-selected="false">已启用 <span class="__mc-stab-cnt" id="sc-on">0</span></button>
+            <button type="button" data-st="off" role="tab" aria-selected="false">已停用 <span class="__mc-stab-cnt" id="sc-off">0</span></button>
+            <button type="button" data-st="miss" role="tab" aria-selected="false">未安装 <span class="__mc-stab-cnt" id="sc-miss">0</span></button>
+          </div>
+        </div>
+        <div class="__mc-side" id="side"></div>
+        <div class="__mc-side-foot">
+          <button type="button" class="__mc-btn" id="sort-btn"></button>
+        </div>
+      </div>
+
+      <div class="__mc-cfg" id="cfg"></div>
+    </div>
+
+    <div class="__mc-foot" id="foot"></div>
+    <div class="__mc-toast" id="toast"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var IC = {
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+    sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
+    bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    pend: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>'
+  };
+  var svg = function (k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || '') + '</svg>'; };
+  var $ = function (id) { return document.getElementById(id); };
+  $('ic-brand').innerHTML = svg('layers');
+  $('ic-search').innerHTML = svg('search');
+  $('qclr').innerHTML = svg('x');
+  $('sort-btn').innerHTML = svg('sort') + 'BepInEx 加载排序';
+  $('foot').innerHTML = '<span class="__mc-lg">'
+    + '<span class="__mc-b-now">' + svg('bolt') + '立即生效</span>'
+    + '<span class="__mc-b-reload">' + svg('folder') + '读档后</span>'
+    + '<span class="__mc-b-reboot">' + svg('pend') + '重启后</span>'
+    + '<span class="__mc-b-cfg">' + svg('sliders') + '已写 cfg</span></span>';
+
+  /* 贴近真实截图的数据（27 个：工坊 4 + BepInEx 23；启用 12 + 停用 2 + 未安装 13） */
+  var DATA = {
+    suite: [
+      { guid: 's1', kind: 'bep', name: '家具重新打包', ver: '1.0.1', enabled: true },
+      { guid: 's2', kind: 'bep', name: '开局资金', ver: '1.0.0', enabled: true },
+      { guid: 's3', kind: 'bep', name: '染料桶加速', ver: '1.0.0', enabled: true },
+      { guid: 's4', kind: 'ws', wsSource: 'workshop', name: '挑战契约', ver: '1.1.0', enabled: true },
+      { guid: 's5', kind: 'bep', name: '陷阱一键拾取', ver: '1.0.2', enabled: true },
+      { guid: 's6', kind: 'ws', wsSource: 'workshop', name: '香槟千金·大学生选人卡', ver: '1.1.0', enabled: true },
+      { guid: 's7', kind: 'ws', wsSource: 'workshop', name: '幸运老虎机', ver: '1.0.0', enabled: true },
+      { guid: 's8', kind: 'bep', name: '野外一键拾取', ver: '1.0.0', enabled: true },
+      { guid: 's9', kind: 'bep', name: '快捷栏扩展', ver: '1.2.0', enabled: true },
+      { guid: 's10', kind: 'ws', wsSource: 'workshop', name: '每日签到补给', ver: '1.0.0', enabled: true },
+      { guid: 's11', kind: 'bep', name: '更好的储物柜', ver: null, enabled: false, disabled: true, desc: '已改名 .disabled 停用状态；点击左侧开关将恢复 dll，下次启动加载。' },
+      { guid: 's12', kind: 'bep', name: '保鲜增强', missing: true, enabled: false, desc: '未安装套件 Mod；点击下方按钮模拟加入安装队列，观察左侧行原地变态且不消失。' },
+      { guid: 's13', kind: 'bep', name: '存档管理', missing: true, enabled: false },
+      { guid: 's14', kind: 'bep', name: '动作加速', missing: true, enabled: false },
+      { guid: 's15', kind: 'bep', name: '囤鼠桃园', missing: true, enabled: false },
+      { guid: 's16', kind: 'bep', name: '红警防线', missing: true, enabled: false },
+      { guid: 's17', kind: 'bep', name: '机器人提速', missing: true, enabled: false },
+      { guid: 's18', kind: 'bep', name: '解锁中心', missing: true, enabled: false },
+      { guid: 's19', kind: 'bep', name: '背包扩容', missing: true, enabled: false },
+      { guid: 's20', kind: 'bep', name: '一键日常', missing: true, enabled: false },
+      { guid: 's21', kind: 'bep', name: '柜子容量', missing: true, enabled: false },
+      { guid: 's22', kind: 'bep', name: '基础·储物柜直达', missing: true, enabled: false },
+      { guid: 's23', kind: 'bep', name: '建筑耐久增强', missing: true, enabled: false },
+      { guid: 's24', kind: 'bep', name: '无限电量调试', missing: true, enabled: false }
+    ],
+    tp: [
+      { guid: 't1', kind: 'bep', name: 'UnityExplorer', ver: '4.9.0', enabled: true },
+      { guid: 't2', kind: 'bep', name: 'BetterMapIcons', ver: '1.2.1', enabled: true },
+      { guid: 't3', kind: 'bep', name: 'BetterTrade（三方 .disabled）', ver: null, enabled: false, disabled: true, absentTp: true, desc: '模拟第三方 .disabled Mod：修复 C# BuildTp 后，点启用不会从列表彻底蒸发，而是转为“待重启加载”并原地保留。' }
+    ]
+  };
+
+  var ST = { flt: 'all', st: '', q: '', sel: 's11', keep: Object.create(null) };
+  var allMods = function () { return DATA.suite.concat(DATA.tp); };
+  var findMod = function (g) { return allMods().find(function (m) { return m.guid === g; }); };
+
+  function modState(m) {
+    if (!m || m.missing) return 'miss';
+    if (m.standby || m.noToggle) return 'on';
+    return m.enabled ? 'on' : 'off';
+  }
+  function matchBase(m) {
+    if (ST.flt !== 'all' && m.kind !== ST.flt) return false;
+    if (ST.q && m.name.toLowerCase().indexOf(ST.q.toLowerCase()) === -1) return false;
+    return true;
+  }
+  function matchFilter(m) {
+    if (!matchBase(m)) return false;
+    if (!ST.st) return true;
+    return modState(m) === ST.st || !!ST.keep[m.guid];
+  }
+
+  var toastT = null;
+  function toast(a, b) {
+    var el = $('toast');
+    el.innerHTML = '<span>' + a + '</span>' + (b ? '<small>' + b + '</small>' : '');
+    el.classList.add('__mc-show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { el.classList.remove('__mc-show'); }, 2600);
+  }
+
+  function metaHtml(m) {
+    if (m.pendInstall) return '<span class="__mc-meta-tx __mc-m-pend">待重启安装</span>';
+    if (m.missing) return '<span class="__mc-meta-tx __mc-m-miss">未安装</span>';
+    if (m.standby) return '<span class="__mc-meta-tx __mc-m-ok">待重启加载</span>';
+    if (m.disabled && !m.enabled) return '<span class="__mc-meta-tx">已停用</span>';
+    if (m.kind === 'ws') return '<span class="__mc-meta-tx __mc-m-ws">Steam 订阅</span>';
+    return m.ver ? '<span class="__mc-meta-tx">v' + m.ver + '</span>' : '';
+  }
+
+  function rowHtml(m, idx) {
+    var st = modState(m);
+    var keptDiff = !!(ST.st && ST.keep[m.guid] && st !== ST.st);
+    var sw = m.missing
+      ? '<span class="__mc-sw __mc-lock" title="未安装"></span>'
+      : (m.standby
+        ? '<span class="__mc-sw __mc-on __mc-lock" title="已启用：下次启动加载"></span>'
+        : '<button type="button" class="__mc-sw' + (m.enabled ? ' __mc-on' : '') + '" data-act="toggle" data-guid="' + m.guid + '"></button>');
+    var kind = m.kind === 'ws'
+      ? '<span class="__mc-kind __mc-kind-ws">' + svg('box') + '工坊</span>'
+      : '<span class="__mc-kind __mc-kind-bep">' + svg('cpu') + 'BepInEx</span>';
+    return '<div class="__mc-mod-row' + (st === 'on' ? '' : ' __mc-off') + (ST.sel === m.guid ? ' __mc-sel' : '') + (keptDiff ? ' __mc-kept' : '') + '" data-guid="' + m.guid + '">'
+      + '<span class="__mc-idx">' + (idx + 1) + '</span>'
+      + '<div class="__mc-row-main">'
+      +   '<div class="__mc-row-top"><span class="__mc-nm">' + m.name + '</span></div>'
+      +   '<div class="__mc-row-meta">' + kind + metaHtml(m) + '</div>'
+      + '</div>'
+      + sw + '</div>';
+  }
+
+  function render() {
+    var all = allMods();
+    $('c-all').textContent = all.length;
+    $('c-ws').textContent = all.filter(function (m) { return m.kind === 'ws'; }).length;
+    $('c-bep').textContent = all.filter(function (m) { return m.kind === 'bep'; }).length;
+    var base = all.filter(matchBase);
+    $('sc-on').textContent = base.filter(function (m) { return modState(m) === 'on'; }).length;
+    $('sc-off').textContent = base.filter(function (m) { return modState(m) === 'off'; }).length;
+    $('sc-miss').textContent = base.filter(function (m) { return modState(m) === 'miss'; }).length;
+
+    $('stabs').querySelectorAll('button[data-st]').forEach(function (b) {
+      var act = b.getAttribute('data-st') === ST.st;
+      b.classList.toggle('__mc-act', act);
+      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+
+    var sf = DATA.suite.filter(matchFilter), tf = DATA.tp.filter(matchFilter);
+    var h = '<div class="__mc-cat">套件 MOD <span class="__mc-cat-cnt">' + sf.length + '</span></div>';
+    h += sf.length ? sf.map(rowHtml).join('') : '<div class="__mc-tp-empty">无匹配套件 Mod</div>';
+    h += '<div class="__mc-cat" style="margin-top:4px">第三方 MOD <span class="__mc-cat-cnt">' + tf.length + '</span></div>';
+    h += tf.length ? tf.map(rowHtml).join('') : '<div class="__mc-tp-empty">无匹配第三方 Mod</div>';
+    $('side').innerHTML = h;
+
+    renderCfg();
+  }
+
+  function renderCfg() {
+    var m = findMod(ST.sel) || DATA.suite[0];
+    var st = modState(m);
+    var stTag = m.pendInstall ? '<span class="__mc-badge-tag warn">已加入待重启安装队列</span>'
+      : m.standby ? '<span class="__mc-badge-tag ok">已恢复 · 下次启动加载</span>'
+      : st === 'on' ? '<span class="__mc-badge-tag ok">已启用</span>'
+      : st === 'off' ? '<span class="__mc-badge-tag">已停用</span>'
+      : '<span class="__mc-badge-tag warn">未安装</span>';
+    var acts = '';
+    if (m.missing && !m.pendInstall) {
+      acts = '<div class="__mc-acts"><button type="button" class="__mc-btn __mc-btn-pri" data-cact="inst">模拟安装此 Mod</button></div>';
+    } else if (m.pendInstall) {
+      acts = '<div class="__mc-acts"><button type="button" class="__mc-btn" data-cact="undo-inst">撤销模拟安装</button></div>';
+    } else if (m.standby) {
+      acts = '<div class="__mc-acts"><button type="button" class="__mc-btn" data-cact="reset-standby">重置回已停用（继续演示）</button></div>';
+    }
+    $('cfg').innerHTML = ''
+      + '<div class="__mc-card">'
+      +   '<h2>' + m.name + ' ' + stTag + '</h2>'
+      +   '<p>' + (m.desc || '点击左侧任意行可在此查看或模拟安装/启用操作。') + '</p>'
+      +   acts
+      + '</div>'
+      + '<div class="__mc-card">'
+      +   '<h3>本次重构要点（预览对比）</h3>'
+      +   '<ul>'
+      +     '<li><b>视觉去噪</b>：移除三颗独立药丸外框，改为贴合底部分割线的极简底线页签（<code>全部 / 已启用 / 已停用 / 未安装</code>），和上方实体分段条拉开清晰主次，2px 底部指示条呼应选中行的左侧竖条。</li>'
+      +     '<li><b>补齐「全部」</b>：一键回到完整列表，零学习成本，与上方来源分段条心智一致。</li>'
+      +     '<li><b>操作后原地保留，不再突然消失</b>：在 <code>已启用 / 已停用 / 未安装</code> 里拨开关或安装时，该行留在原地并以柔和虚线框提示状态已变更（顶部计数同步刷新），方便核对或误触撤回；下次切换页签时再按新状态归类。</li>'
+      +     '<li><b>同步修复 C# 第三方 .disabled 消失 Bug</b>：<code>BuildTp()</code> 补上本会话已恢复的第三方 <code>.dll</code> 为 <code>Standby</code>（待重启加载），启用后不再从所有列表中彻底蒸发。</li>'
+      +   '</ul>'
+      + '</div>';
+  }
+
+  $('seg').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-flt]'); if (!b) return;
+    ST.flt = b.getAttribute('data-flt');
+    ST.keep = Object.create(null);
+    $('seg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('__mc-act', x === b); });
+    render();
+  });
+  $('stabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-st]'); if (!b) return;
+    ST.st = b.getAttribute('data-st');
+    ST.keep = Object.create(null);
+    render();
+  });
+  $('q').addEventListener('input', function () {
+    ST.q = $('q').value.trim();
+    $('qclr').classList.toggle('__mc-show', ST.q.length > 0);
+    ST.keep = Object.create(null);
+    render();
+  });
+  $('qclr').addEventListener('click', function () {
+    ST.q = ''; $('q').value = ''; $('qclr').classList.remove('__mc-show');
+    ST.keep = Object.create(null);
+    render();
+  });
+
+  $('side').addEventListener('click', function (e) {
+    var sw = e.target.closest('[data-act="toggle"]');
+    if (sw) {
+      e.stopPropagation();
+      var m = findMod(sw.getAttribute('data-guid')); if (!m) return;
+      if (ST.st) ST.keep[m.guid] = true;
+      if (m.disabled && !m.enabled) {
+        m.enabled = true; m.standby = true; m.disabled = false;
+        toast('已启用：' + m.name, '待重启加载（留在当前列表便于确认，切页签后归入「已启用」）');
+      } else {
+        m.enabled = !m.enabled;
+        toast((m.enabled ? '已启用：' : '已停用：') + m.name, ST.st ? '已留在当前列表，切页签后刷新归类' : '已生效');
+      }
+      ST.sel = m.guid;
+      render();
+      return;
+    }
+    var row = e.target.closest('.__mc-mod-row');
+    if (row) { ST.sel = row.getAttribute('data-guid'); render(); }
+  });
+
+  $('cfg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cact]'); if (!b) return;
+    var m = findMod(ST.sel); if (!m) return;
+    var a = b.getAttribute('data-cact');
+    if (a === 'inst') {
+      if (ST.st) ST.keep[m.guid] = true;
+      m.pendInstall = true;
+      toast('已加入待重启安装：' + m.name, '留在列表原地显示「待重启安装」');
+    } else if (a === 'undo-inst') {
+      m.pendInstall = false;
+    } else if (a === 'reset-standby') {
+      m.standby = false; m.enabled = false; m.disabled = true;
+    }
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -39,6 +39,8 @@ internal static class DllDisabler
 
     // Load 检出的"marker=true 但 dll 未改名"（=启动清理器没跑成，插件本会话仍在链上）——软停重放枚举源
     private static readonly List<string> Residue = new();
+    // 本会话经 Enable 恢复的 .dll（原为 .disabled，尚未进 Chainloader）——供 BuildTp 保留“待重启加载”行
+    private static readonly HashSet<string> SessionRestored = new(StringComparer.OrdinalIgnoreCase);
 
     private static void Log(string msg) => ModCenterPlugin.Log(msg);
 
@@ -94,6 +96,7 @@ internal static class DllDisabler
             if (File.Exists(disabledPath))
             {
                 File.Move(disabledPath, Path.Combine(Paths.PluginPath, dllRel));
+                SessionRestored.Add(dllRel);
                 Log($"enable: dll 已恢复 {dllRel}（未加载不锁，直接反向改名）");
             }
         }
@@ -215,7 +218,17 @@ internal static class DllDisabler
         return list;
     }
 
-    /// <summary>缺席行启停路由（快照行 guid=dll 相对名）：只有启用方向（该行本就停用）。</summary>
+    /// <summary>本会话从 .disabled 恢复的裸 dll（尚未进 Chainloader）：防止第三方停用行启用后从列表消失。</summary>
+    internal static List<string> SessionStandby()
+    {
+        var list = new List<string>();
+        foreach (var rel in SessionRestored)
+        {
+            var dll = Path.Combine(Paths.PluginPath, rel);
+            if (File.Exists(dll) && !File.Exists(dll + Suffix)) list.Add(rel);
+        }
+        return list;
+    }
     internal static bool TrySetAbsent(string id, bool enabled)
     {
         try

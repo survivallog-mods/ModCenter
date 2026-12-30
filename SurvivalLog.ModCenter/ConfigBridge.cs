@@ -601,10 +601,13 @@ internal static class ConfigBridge
         BepInEx.PluginInfo[] list;
         try { list = plugins.Values.OrderBy(p => p.Metadata?.Name, StringComparer.OrdinalIgnoreCase).ToArray(); }
         catch (Exception e) { Log("warn tp 枚举失败: " + e.Message); return; }
+        var loadedDlls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var info in list)
         {
             try
             {
+                var rel = DllDisabler.DllRelOf(info);
+                if (!string.IsNullOrEmpty(rel)) loadedDlls.Add(rel);
                 var md = info?.Metadata;
                 if (md == null || string.IsNullOrEmpty(md.GUID) || info.Instance == null) continue;
                 if (TpExempt(md.GUID, md.Name)) continue;
@@ -647,6 +650,22 @@ internal static class ConfigBridge
                 Enabled = false,
                 Absent = true,
                 Desc = "第三方 mod：dll 已禁用（当前未加载）。此处启用将恢复 dll 文件，下次启动正常加载。",
+            });
+        }
+        foreach (var dllRel in DllDisabler.SessionStandby())
+        {
+            if (loadedDlls.Contains(dllRel) || SuiteRoster.TryGetByDll(dllRel, out _)) continue;
+            var nm = dllRel.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                ? dllRel.Substring(0, dllRel.Length - 4) : dllRel;
+            snap.Tp.Add(new ModInfo
+            {
+                Guid = dllRel,
+                Name = nm,
+                En = nm,
+                Enabled = true,
+                Standby = true,
+                Absent = true,
+                Desc = "第三方 mod：dll 已恢复（当前未加载）。下次启动游戏自动加载。",
             });
         }
         if (snap.Tp.Count > 0)

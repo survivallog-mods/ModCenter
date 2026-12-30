@@ -177,7 +177,7 @@
   display:flex;flex-direction:column;min-height:0;
 }
 #__mc_overlay .__mc-side-ctrl{
-  padding:10px 10px 8px;border-bottom:1px solid var(--mc-line);
+  padding:10px 10px 0;border-bottom:1px solid var(--mc-line);
   display:flex;flex-direction:column;gap:8px;flex-shrink:0;
 }
 #__mc_overlay .__mc-search{position:relative;display:flex;align-items:center;}
@@ -217,7 +217,33 @@
 #__mc_overlay .__mc-seg button.__mc-act{background:var(--mc-card-2);color:var(--mc-tx-1);box-shadow:0 1px 2px rgba(0,0,0,.35);}
 #__mc_overlay .__mc-seg button.__mc-act[data-flt="ws"]{color:var(--mc-ws);}
 #__mc_overlay .__mc-seg button.__mc-act[data-flt="bep"]{color:var(--mc-bep);}
-#__mc_overlay .__mc-seg-cnt{font-size:10.5px;opacity:.7;font-family:Consolas,monospace;}
+#__mc_overlay .__mc-seg-cnt{font-size:10.5px;opacity:.7;font-family:Consolas,monospace;font-variant-numeric:tabular-nums;}
+
+/* 状态底线页签 */
+#__mc_overlay .__mc-stabs{display:flex;align-items:stretch;justify-content:space-between;gap:2px;margin-top:1px;}
+#__mc_overlay .__mc-stabs button{
+  position:relative;border:0;background:transparent;color:var(--mc-tx-3);
+  padding:4px 4px 8px;font-size:11.5px;font-weight:500;cursor:pointer;font-family:inherit;
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  white-space:nowrap;line-height:1.2;transition:color .15s;
+}
+#__mc_overlay .__mc-stabs button::after{
+  content:"";position:absolute;left:2px;right:2px;bottom:-1px;height:2px;
+  border-radius:2px 2px 0 0;background:transparent;transition:background .15s;
+}
+#__mc_overlay .__mc-stabs button:hover{color:var(--mc-tx-2);}
+#__mc_overlay .__mc-stabs button:focus-visible{outline:2px solid var(--mc-amber);outline-offset:-2px;border-radius:4px;}
+#__mc_overlay .__mc-stab-cnt{font-size:10.5px;font-family:Consolas,monospace;opacity:.68;font-variant-numeric:tabular-nums;}
+#__mc_overlay .__mc-stabs button.__mc-act{font-weight:600;}
+#__mc_overlay .__mc-stabs button.__mc-act .__mc-stab-cnt{opacity:.95;}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st=""]{color:var(--mc-tx-1);}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st=""]::after{background:var(--mc-amber);}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st="on"]{color:var(--mc-green);}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st="on"]::after{background:var(--mc-green);}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st="off"]{color:var(--mc-tx-1);}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st="off"]::after{background:#cbd5e1;}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st="miss"]{color:var(--mc-amber);}
+#__mc_overlay .__mc-stabs button.__mc-act[data-st="miss"]::after{background:var(--mc-amber);}
 
 /* 侧栏滚动列表 */
 #__mc_overlay .__mc-side{
@@ -237,8 +263,8 @@
 
 /* 两行紧凑 Mod 行（名称充裕 + 角标与副态独立不挤占） */
 #__mc_overlay .__mc-mod-row{
-  position:relative;display:flex;align-items:center;gap:8px;
-  padding:8px 10px 8px 12px;border-radius:10px;cursor:pointer;
+  position:relative;display:flex;align-items:center;gap:10px;
+  padding:9px 10px 9px 10px;border-radius:10px;cursor:pointer;
   border:1px solid transparent;transition:background .14s,border-color .14s;
 }
 #__mc_overlay .__mc-mod-row::before{
@@ -250,6 +276,15 @@
   background:rgba(232,163,61,.11);border-color:rgba(232,163,61,.3);
 }
 #__mc_overlay .__mc-mod-row.__mc-sel::before{background:var(--mc-amber);}
+#__mc_overlay .__mc-mod-row.__mc-kept:not(.__mc-sel){background:rgba(255,255,255,.025);border:1px dashed rgba(255,255,255,.11);}
+#__mc_overlay .__mc-idx{
+  width:22px;flex-shrink:0;text-align:center;
+  font-family:Consolas,"Segoe UI",monospace;font-size:12.5px;font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums;color:#8893a8;transition:color .14s;
+}
+#__mc_overlay .__mc-mod-row:hover .__mc-idx{color:var(--mc-tx-2);}
+#__mc_overlay .__mc-mod-row.__mc-off .__mc-idx{color:#6c778e;}
+#__mc_overlay .__mc-mod-row.__mc-sel .__mc-idx{color:var(--mc-amber);}
 #__mc_overlay .__mc-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
 #__mc_overlay .__mc-row-top{display:flex;align-items:center;gap:5px;min-width:0;}
 #__mc_overlay .__mc-nm{
@@ -749,6 +784,12 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
             <button type="button" data-flt="ws">创意工坊 <span class="__mc-seg-cnt" id="cnt-ws">0</span></button>
             <button type="button" data-flt="bep">BepInEx <span class="__mc-seg-cnt" id="cnt-bep">0</span></button>
           </div>
+          <div class="__mc-stabs" role="tablist" aria-label="按状态筛选" id="__mc_stabs">
+            <button type="button" class="__mc-act" data-st="" role="tab" aria-selected="true">全部</button>
+            <button type="button" data-st="on" role="tab" aria-selected="false">已启用 <span class="__mc-stab-cnt" id="stcnt-on">0</span></button>
+            <button type="button" data-st="off" role="tab" aria-selected="false">已停用 <span class="__mc-stab-cnt" id="stcnt-off">0</span></button>
+            <button type="button" data-st="miss" role="tab" aria-selected="false">未安装 <span class="__mc-stab-cnt" id="stcnt-miss">0</span></button>
+          </div>
         </div>
         <div class="__mc-side" id="__mc_side"></div>
         <div class="__mc-side-foot" id="__mc_side_foot"></div>
@@ -1036,6 +1077,8 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
   var ST = {
     sel: 'com.local.survivallog.challenge_pact',
     flt: 'all', // all | ws | bep
+    st: '',     // '' | on | off | miss
+    stKeep: Object.create(null),
     q: '',
     ord: false,
     errView: false,
@@ -1252,7 +1295,14 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
   }
 
   /* ---- 渲染侧栏 ---- */
-  function matchFilter(m) {
+  function modState(m) {
+    if (!m || m.missing) return 'miss';
+    if (m.standby || m.noToggle) return 'on';
+    if (m.scriptPending || m.noEnable) return 'off';
+    return m.enabled ? 'on' : 'off';
+  }
+
+  function matchBase(m) {
     if (ST.flt !== 'all' && m.kind !== ST.flt) return false;
     if (ST.q) {
       var q = ST.q.toLowerCase();
@@ -1262,16 +1312,33 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
     return true;
   }
 
+  function matchFilter(m) {
+    if (!matchBase(m)) return false;
+    if (!ST.st) return true;
+    return modState(m) === ST.st || !!ST.stKeep[m.guid];
+  }
+
   function updateFilterCounts() {
     var all = allMods();
     $('cnt-all').textContent = all.length;
     $('cnt-ws').textContent = all.filter(function (m) { return m.kind === 'ws'; }).length;
     $('cnt-bep').textContent = all.filter(function (m) { return m.kind === 'bep'; }).length;
+    var base = all.filter(matchBase);
+    $('stcnt-on').textContent = base.filter(function (m) { return modState(m) === 'on'; }).length;
+    $('stcnt-off').textContent = base.filter(function (m) { return modState(m) === 'off'; }).length;
+    $('stcnt-miss').textContent = base.filter(function (m) { return modState(m) === 'miss'; }).length;
+    $('__mc_stabs').querySelectorAll('button[data-st]').forEach(function (x) {
+      var act = (x.getAttribute('data-st') || '') === ST.st;
+      x.classList.toggle('__mc-act', act);
+      x.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
   }
 
-  function rowHtml(m) {
+  function rowHtml(m, idx) {
     var locked = !!m.missing || !!m.scriptPending;
-    return '<div class="__mc-mod-row' + (m.enabled ? '' : ' __mc-off') + (ST.sel === m.guid ? ' __mc-sel' : '') + '" data-interactive data-guid="' + esc(m.guid) + '">'
+    var keptDiff = !!(ST.st && ST.stKeep[m.guid] && modState(m) !== ST.st);
+    return '<div class="__mc-mod-row' + (m.enabled ? '' : ' __mc-off') + (ST.sel === m.guid ? ' __mc-sel' : '') + (keptDiff ? ' __mc-kept' : '') + '" data-interactive data-guid="' + esc(m.guid) + '">'
+      + '<span class="__mc-idx">' + (idx + 1) + '</span>'
       + '<div class="__mc-row-main">'
       +   '<div class="__mc-row-top"><span class="__mc-nm" title="' + esc(m.name) + '">' + esc(m.name) + '</span></div>'
       +   '<div class="__mc-row-meta">' + kindBadge(m.kind) + metaHint(m) + '</div>'
@@ -1661,16 +1728,25 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
   $('__mc_seg').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-flt]'); if (!b) return;
     ST.flt = b.getAttribute('data-flt');
+    ST.stKeep = Object.create(null);
     $('__mc_seg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('__mc-act', x === b); });
+    renderSide();
+  });
+  $('__mc_stabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-st]'); if (!b) return;
+    ST.st = b.getAttribute('data-st') || '';
+    ST.stKeep = Object.create(null);
     renderSide();
   });
   $('__mc_search_in').addEventListener('input', function (e) {
     ST.q = e.target.value.trim();
+    ST.stKeep = Object.create(null);
     $('__mc_search_clr').classList.toggle('__mc-show', ST.q.length > 0);
     renderSide();
   });
   $('__mc_search_clr').addEventListener('click', function () {
     ST.q = ''; $('__mc_search_in').value = '';
+    ST.stKeep = Object.create(null);
     $('__mc_search_clr').classList.remove('__mc-show');
     renderSide();
   });
@@ -1682,6 +1758,7 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
       var a = act.getAttribute('data-act');
       if (a === 'toggle') {
         var m = findMod(act.getAttribute('data-guid')); if (!m) return;
+        if (ST.st) ST.stKeep[m.guid] = true;
         m.enabled = !m.enabled;
         renderAll();
         toast((m.enabled ? '已启用：' : '已停用：') + m.name, m.kind === 'ws' ? '重启游戏后生效（已写入 mod_state.json）' : '立即生效', m.kind === 'ws' ? 'reboot' : '');
@@ -1804,7 +1881,7 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
   document.getElementById('demo-bar').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-demo]'); if (!b) return;
     var d = b.getAttribute('data-demo');
-    closeModal(); ST.ord = false; ST.errView = false; ST.flt = 'all'; ST.q = '';
+    closeModal(); ST.ord = false; ST.errView = false; ST.flt = 'all'; ST.st = ''; ST.stKeep = Object.create(null); ST.q = '';
     $('__mc_search_in').value = ''; $('__mc_search_clr').classList.remove('__mc-show');
     $('__mc_seg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('__mc-act', x.getAttribute('data-flt') === 'all'); });
 
