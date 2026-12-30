@@ -11,6 +11,7 @@ internal sealed class MetaMod
     public string Name;  // 面板显示名（中文）
     public string En;    // 内部名（短名路由兼容；名单行 = 仓键 Mod）
     public string Desc;  // 一句话简介
+    public string Notice; // mcSpec 3：Hero 底部橙色使用提醒横幅
     public List<MetaGroup> Groups = new();
     public MetaItem OvrHost; // ovr 清单宿主项（动作加速 其他.Overrides；不进 groups items，可写）
     public MetaItem BagOvrHost = null; // bagOvr 清单宿主项（柜子容量 个性化 Global.BagOverrides，T20；不进 groups items，可写。2026-11-07 CabinetSize 退役后暂无使用者，字段保留兼容 ConfigBridge/panel.js 数据契约）
@@ -26,7 +27,24 @@ internal sealed class MetaMod
 internal sealed class MetaGroup
 {
     public string Title;   // 分组标题（显示；≠cfg 节名）
+    public string Note;    // mcSpec 3：分组标题栏右侧灰字副说明
+    public string Badge;   // mcSpec 3：组级统一生效徽标
+    public PairColumnsInfo Columns; // mcSpec 3：双参数表头与双轴默认配置
     public List<MetaItem> Items = new();
+}
+
+internal sealed class MetaPairAxis
+{
+    public string Section;
+    public string Key;
+    public string Tag;
+    public double? Native;
+    public double? Min, Max, St;
+    public double? Fixed;
+    public string FixedText;
+
+    public bool IsFixed => Fixed.HasValue;
+    public string K => IsFixed ? null : (Section + "." + Key);
 }
 
 internal sealed class MetaItem
@@ -55,6 +73,13 @@ internal sealed class MetaItem
     public string EmptyLabel;
     public string Sep;
     public bool Searchable = true;
+    public List<MetaPairAxis> Axes;        // mcSpec 3：pair 双轴定义
+    public string NativeText;              // mcSpec 3：pair 行名旁原生胶囊覆写文案
+    public bool Highlight;                 // mcSpec 3：pair 行高亮
+    public List<PairEntryInfo> Entries;    // mcSpec 3：pairList 候选目录
+    public string Placeholder;             // mcSpec 3：pairList 下拉占位文案
+    public string EmptyText;               // mcSpec 3：pairList 空态文案
+    public string ValueSep;                // mcSpec 3：pairList cfg 值分隔符（默认 "x"）
 
     public bool Linked => WriteKeys != null && WriteKeys.Length > 1;
 

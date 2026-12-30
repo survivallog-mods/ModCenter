@@ -77,6 +77,7 @@ public sealed class ModInfo
     public string VerStage; // 已装版本在名单里的阶段（v2.5.0）："preview" / "release"；名单里查不到 null 不输出（详情页只读状态标识）
     public string Stage;
     public string Desc;  // 一句话功能简介
+    public string Notice; // mcSpec 3：Hero 底部橙色使用提醒横幅（空不输出）
     public bool Enabled; // 启停状态（套件=各 mod General.Enabled；第三方=[DisabledTp] marker 取反，任务 16）
     public bool? Soft;   // 第三方软停能力（任务 16）：Tier 2 约定在场或清单 softDisable→true（套件 null 不输出）
     public bool? Absent; // 第三方缺席行（任务 16）：dll 已禁用未加载（面板补行供再启用；套件 null 不输出）
@@ -109,8 +110,9 @@ public sealed class ModInfo
         if (!string.IsNullOrEmpty(Ver)) sb.Append(",\"ver\":").Append(JsonW.Str(Ver)); // v2.0.6：详情页标题行版本（空不输出）
         if (!string.IsNullOrEmpty(VerStage)) sb.Append(",\"verStage\":").Append(JsonW.Str(VerStage)); // v2.5.0：已装版本的状态标识（空不输出）
         if (!string.IsNullOrEmpty(Stage)) sb.Append(",\"stage\":").Append(JsonW.Str(Stage));
-        sb.Append(",\"desc\":").Append(JsonW.Str(Desc))
-          .Append(",\"enabled\":").Append(Enabled ? "true" : "false");
+        sb.Append(",\"desc\":").Append(JsonW.Str(Desc));
+        if (!string.IsNullOrEmpty(Notice)) sb.Append(",\"notice\":").Append(JsonW.Str(Notice));
+        sb.Append(",\"enabled\":").Append(Enabled ? "true" : "false");
         if (Soft == true) sb.Append(",\"soft\":true");       // 任务 16：软停语义标记（仅第三方输出）
         if (Absent == true) sb.Append(",\"absent\":true");   // 任务 16：dll 已禁用缺席行（仅第三方输出）
         if (NoToggle == true) sb.Append(",\"noToggle\":true"); // mcSpec 2：无总开关（面板锁定行开关）
@@ -209,17 +211,131 @@ public sealed class ModInfo
 public sealed class GroupInfo
 {
     public string Title; // 分组标题（显示用；≠cfg 节名）
+    public string Note;  // mcSpec 3：分组标题栏右侧副说明
+    public string Badge; // mcSpec 3：组级统一生效徽标
+    public PairColumnsInfo Columns; // mcSpec 3：双参数表头与轴默认配置
     public List<ItemInfo> Items = new();
 
     internal void Write(StringBuilder sb)
     {
-        sb.Append("{\"title\":").Append(JsonW.Str(Title)).Append(",\"items\":[");
+        sb.Append("{\"title\":").Append(JsonW.Str(Title));
+        if (!string.IsNullOrEmpty(Note)) sb.Append(",\"note\":").Append(JsonW.Str(Note));
+        if (!string.IsNullOrEmpty(Badge)) sb.Append(",\"badge\":").Append(JsonW.Str(Badge));
+        if (Columns != null) { sb.Append(",\"columns\":"); Columns.Write(sb); }
+        sb.Append(",\"items\":[");
         for (var i = 0; i < Items.Count; i++)
         {
             if (i > 0) sb.Append(',');
             Items[i].Write(sb);
         }
         sb.Append("]}");
+    }
+}
+
+public sealed class PairColumnsInfo
+{
+    public string ItemHeader;
+    public string ResultHeader;
+    public string Sep;
+    public string ZeroLabel;
+    public List<PairColAxisInfo> Axes;
+
+    internal void Write(StringBuilder sb)
+    {
+        sb.Append('{');
+        var first = true;
+        void Comma() { if (!first) sb.Append(','); first = false; }
+        if (!string.IsNullOrEmpty(ItemHeader)) { Comma(); sb.Append("\"itemHeader\":").Append(JsonW.Str(ItemHeader)); }
+        if (!string.IsNullOrEmpty(ResultHeader)) { Comma(); sb.Append("\"resultHeader\":").Append(JsonW.Str(ResultHeader)); }
+        if (!string.IsNullOrEmpty(Sep) && Sep != "×") { Comma(); sb.Append("\"sep\":").Append(JsonW.Str(Sep)); }
+        if (ZeroLabel != null) { Comma(); sb.Append("\"zeroLabel\":").Append(JsonW.Str(ZeroLabel)); }
+        if (Axes != null && Axes.Count > 0)
+        {
+            Comma();
+            sb.Append("\"axes\":[");
+            for (var i = 0; i < Axes.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                Axes[i].Write(sb);
+            }
+            sb.Append(']');
+        }
+        sb.Append('}');
+    }
+}
+
+public sealed class PairColAxisInfo
+{
+    public string Header;
+    public string Tag;
+    public double? Min, Max, St;
+
+    internal void Write(StringBuilder sb)
+    {
+        sb.Append('{');
+        var first = true;
+        void Comma() { if (!first) sb.Append(','); first = false; }
+        if (!string.IsNullOrEmpty(Header)) { Comma(); sb.Append("\"header\":").Append(JsonW.Str(Header)); }
+        if (!string.IsNullOrEmpty(Tag)) { Comma(); sb.Append("\"tag\":").Append(JsonW.Str(Tag)); }
+        if (Min != null) { Comma(); sb.Append("\"min\":").Append(JsonW.Num(Min.Value)); }
+        if (Max != null) { Comma(); sb.Append("\"max\":").Append(JsonW.Num(Max.Value)); }
+        if (St != null) { Comma(); sb.Append("\"st\":").Append(JsonW.Num(St.Value)); }
+        sb.Append('}');
+    }
+}
+
+public sealed class PairAxisInfo
+{
+    public string K;
+    public string T;
+    public object V;
+    public double? Min, Max, St;
+    public string Tag;
+    public double? Native;
+    public double? Fixed;
+    public string FixedText;
+
+    internal void Write(StringBuilder sb)
+    {
+        sb.Append('{');
+        var first = true;
+        void Comma() { if (!first) sb.Append(','); first = false; }
+        if (Fixed != null)
+        {
+            Comma(); sb.Append("\"fixed\":").Append(JsonW.Num(Fixed.Value));
+            if (!string.IsNullOrEmpty(FixedText)) { Comma(); sb.Append("\"fixedText\":").Append(JsonW.Str(FixedText)); }
+            if (!string.IsNullOrEmpty(Tag)) { Comma(); sb.Append("\"tag\":").Append(JsonW.Str(Tag)); }
+        }
+        else
+        {
+            Comma(); sb.Append("\"k\":").Append(JsonW.Str(K));
+            Comma(); sb.Append("\"t\":").Append(JsonW.Str(T));
+            Comma(); sb.Append("\"v\":").Append(V == null ? "null" : JsonW.Num(System.Convert.ToDouble(V, CultureInfo.InvariantCulture)));
+            if (Min != null) { Comma(); sb.Append("\"min\":").Append(JsonW.Num(Min.Value)); }
+            if (Max != null) { Comma(); sb.Append("\"max\":").Append(JsonW.Num(Max.Value)); }
+            if (St != null) { Comma(); sb.Append("\"st\":").Append(JsonW.Num(St.Value)); }
+            if (!string.IsNullOrEmpty(Tag)) { Comma(); sb.Append("\"tag\":").Append(JsonW.Str(Tag)); }
+            if (Native != null) { Comma(); sb.Append("\"native\":").Append(JsonW.Num(Native.Value)); }
+        }
+        sb.Append('}');
+    }
+}
+
+public sealed class PairEntryInfo
+{
+    public string Id;
+    public string Name;
+    public double? N0, N1;
+    public string Note;
+
+    internal void Write(StringBuilder sb)
+    {
+        sb.Append("{\"id\":").Append(JsonW.Str(Id))
+          .Append(",\"name\":").Append(JsonW.Str(Name));
+        if (N0 != null && N1 != null)
+            sb.Append(",\"native\":[").Append(JsonW.Num(N0.Value)).Append(',').Append(JsonW.Num(N1.Value)).Append(']');
+        if (!string.IsNullOrEmpty(Note)) sb.Append(",\"note\":").Append(JsonW.Str(Note));
+        sb.Append('}');
     }
 }
 
@@ -245,6 +361,13 @@ public sealed class ItemInfo
     public string EmptyLabel; // mcSpec 3：treeSelect 空值占位文案
     public string Sep; // mcSpec 3：treeSelect 多选分隔符（仅 != "," 输出）
     public bool? Searchable; // mcSpec 3：treeSelect 搜索框开关（仅 false 输出，省略=true）
+    public List<PairAxisInfo> Axes; // mcSpec 3：pair 双轴
+    public string NativeText;       // mcSpec 3：pair 原生胶囊文案覆写
+    public bool Highlight;          // mcSpec 3：pair 行高亮
+    public List<PairEntryInfo> Entries; // mcSpec 3：pairList 候选目录
+    public string Placeholder;      // mcSpec 3：pairList 下拉占位文案
+    public string EmptyText;        // mcSpec 3：pairList 空态文案
+    public string ValueSep;         // mcSpec 3：pairList cfg 值分隔符（仅 != "x" 输出）
 
     /// <summary>ucb 柜子白名单行（mcSpec 2，spec 2026-11-15 §1）：id=BagId、name=显示名、native=原生行数。</summary>
     public sealed class CabInfo
@@ -295,6 +418,31 @@ public sealed class ItemInfo
         if (!string.IsNullOrEmpty(EmptyLabel)) sb.Append(",\"emptyLabel\":").Append(JsonW.Str(EmptyLabel));
         if (!string.IsNullOrEmpty(Sep) && Sep != ",") sb.Append(",\"sep\":").Append(JsonW.Str(Sep));
         if (Searchable == false) sb.Append(",\"searchable\":false");
+        if (Axes != null && Axes.Count > 0)
+        {
+            sb.Append(",\"axes\":[");
+            for (var i = 0; i < Axes.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                Axes[i].Write(sb);
+            }
+            sb.Append(']');
+        }
+        if (!string.IsNullOrEmpty(NativeText)) sb.Append(",\"nativeText\":").Append(JsonW.Str(NativeText));
+        if (Highlight) sb.Append(",\"highlight\":true");
+        if (Entries != null && Entries.Count > 0)
+        {
+            sb.Append(",\"entries\":[");
+            for (var i = 0; i < Entries.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                Entries[i].Write(sb);
+            }
+            sb.Append(']');
+        }
+        if (!string.IsNullOrEmpty(Placeholder)) sb.Append(",\"placeholder\":").Append(JsonW.Str(Placeholder));
+        if (!string.IsNullOrEmpty(EmptyText)) sb.Append(",\"emptyText\":").Append(JsonW.Str(EmptyText));
+        if (!string.IsNullOrEmpty(ValueSep) && ValueSep != "x") sb.Append(",\"valueSep\":").Append(JsonW.Str(ValueSep));
         sb.Append('}');
     }
 

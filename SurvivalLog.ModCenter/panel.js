@@ -275,6 +275,8 @@
     + '#__mc_overlay .__mc-src-pill.__mc-src-local{color:#fcd34d;background:rgba(251,191,36,.1);}'
     + '#__mc_overlay .__mc-hero-acts{display:flex;align-items:center;gap:8px;flex-shrink:0;}'
     + '#__mc_overlay .__mc-mod-desc{font-size:13px;color:var(--mc-tx-2);line-height:1.68;}'
+    + '#__mc_overlay .__mc-hero-notice{padding:9px 12px;font-size:12px;line-height:1.6;}'
+    + '#__mc_overlay .__mc-hero-notice b{color:var(--mc-org);font-weight:600;}'
     + '#__mc_overlay .__mc-banner{display:flex;align-items:flex-start;gap:11px;padding:11px 14px;border-radius:10px;border:1px solid transparent;font-size:12.5px;line-height:1.6;}'
     + '#__mc_overlay .__mc-banner-ic{flex-shrink:0;margin-top:2px;}'
     + '#__mc_overlay .__mc-banner-ic svg{width:17px;height:17px;}'
@@ -289,10 +291,13 @@
     + '#__mc_overlay .__mc-bn-ws .__mc-banner-ic,#__mc_overlay .__mc-bn-ws .__mc-banner-tt{color:var(--mc-ws);}'
     /* 分组卡片（保留 __mc-grp 类名兼容） */
     + '#__mc_overlay .__mc-grp,#__mc_overlay .__mc-maint{background:var(--mc-card);border:1px solid var(--mc-line);border-radius:12px;}'
-    + '#__mc_overlay .__mc-card-hd{display:flex;align-items:center;gap:8px;padding:11px 16px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--mc-line);border-radius:11px 11px 0 0;}'
+    + '#__mc_overlay .__mc-card-hd{display:flex;align-items:center;gap:8px;padding:11px 16px;background:rgba(255,255,255,.02);border-bottom:1px solid var(--mc-line);border-radius:11px 11px 0 0;flex-wrap:wrap;}'
     + '#__mc_overlay .__mc-card-hd::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--mc-amber);flex-shrink:0;}'
     + '#__mc_overlay .__mc-card-hd h3{font-size:13px;font-weight:600;color:var(--mc-tx-1);letter-spacing:.4px;}'
     + '#__mc_overlay .__mc-card-hd .__mc-hd-tag{margin-left:auto;font-size:11px;color:var(--mc-tx-3);}'
+    + '#__mc_overlay .__mc-card-hd .__mc-hd-meta{margin-left:auto;display:inline-flex;align-items:center;gap:10px;font-size:12px;color:var(--mc-tx-3);flex-wrap:wrap;}'
+    + '#__mc_overlay .__mc-card-hd .__mc-hd-badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;white-space:nowrap;}'
+    + '#__mc_overlay .__mc-card-hd .__mc-hd-badge svg{width:13px;height:13px;flex-shrink:0;}'
     + '#__mc_overlay .__mc-card-bd{padding:4px 16px 8px;}'
     + '#__mc_overlay .__mc-item{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.055);}'
     + '#__mc_overlay .__mc-item:last-child{border-bottom:0;}'
@@ -553,7 +558,57 @@
     + '#__mc_overlay .__mc-copy-ta{width:100%;height:220px;background:var(--mc-input);border:1px solid var(--mc-line-2);color:var(--mc-tx-1);border-radius:8px;padding:8px 10px;font:11.5px/1.5 Consolas,monospace;resize:vertical;user-select:text;}'
     + '#__mc_overlay .__mc-side::-webkit-scrollbar,#__mc_overlay .__mc-cfg::-webkit-scrollbar{width:7px;}'
     + '#__mc_overlay .__mc-side::-webkit-scrollbar-thumb,#__mc_overlay .__mc-cfg::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border-radius:999px;}'
-    + '#__mc_overlay .__mc-side::-webkit-scrollbar-thumb:hover,#__mc_overlay .__mc-cfg::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22);}';
+    + '#__mc_overlay .__mc-side::-webkit-scrollbar-thumb:hover,#__mc_overlay .__mc-cfg::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22);}'
+    /* mcSpec 3：双参数步进表（pair / pairList） */
+    + '#__mc_overlay .__mc-dim-head{display:grid;grid-template-columns:minmax(200px,1fr) 114px 14px 114px 86px;align-items:center;gap:8px;padding:7px 16px;font-size:12px;color:var(--mc-tx-3);border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.14);}'
+    + '#__mc_overlay .__mc-dim-head .__mc-dim-hc{text-align:center;}'
+    + '#__mc_overlay .__mc-dim-head .__mc-dim-hr{text-align:right;}'
+    + '#__mc_overlay .__mc-dim-row{display:grid;grid-template-columns:minmax(200px,1fr) 114px 14px 114px 86px;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.055);transition:background .12s;}'
+    + '#__mc_overlay .__mc-dim-head.__mc-dim-noeff,#__mc_overlay .__mc-dim-row.__mc-dim-noeff{grid-template-columns:minmax(200px,1fr) 114px 14px 114px;}'
+    + '#__mc_overlay .__mc-dim-row:last-child{border-bottom:0;}'
+    + '#__mc_overlay .__mc-dim-row:hover{background:rgba(255,255,255,.025);}'
+    + '#__mc_overlay .__mc-dim-row.__mc-dim-hi{background:rgba(232,163,61,.045);}'
+    + '#__mc_overlay .__mc-dim-row.__mc-missing .__mc-stp,#__mc_overlay .__mc-dim-row.__mc-missing .__mc-eff,#__mc_overlay .__mc-pl-foot.__mc-missing .__mc-pl-dd{opacity:.38;pointer-events:none;}'
+    + '#__mc_overlay .__mc-dim-info{min-width:0;padding-right:8px;}'
+    + '#__mc_overlay .__mc-dim-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}'
+    + '#__mc_overlay .__mc-dim-nm{font-size:13.5px;font-weight:500;color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-native-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);font-family:Consolas,monospace;font-size:11.5px;color:var(--mc-tx-3);white-space:nowrap;}'
+    + '#__mc_overlay .__mc-dim-btag{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:500;white-space:nowrap;}'
+    + '#__mc_overlay .__mc-dim-btag svg{width:11px;height:11px;flex-shrink:0;}'
+    + '#__mc_overlay .__mc-dim-note{font-size:12px;color:var(--mc-tx-2);margin-top:3px;line-height:1.45;}'
+    + '#__mc_overlay .__mc-dim-sep{text-align:center;font-size:12px;color:var(--mc-tx-3);}'
+    + '#__mc_overlay .__mc-stp{display:inline-flex;align-items:stretch;width:114px;height:30px;border-radius:8px;background:var(--mc-input);border:1px solid var(--mc-line-2);overflow:hidden;transition:border-color .14s,box-shadow .14s,background .14s;}'
+    + '#__mc_overlay .__mc-stp.__mc-stp-on{border-color:rgba(232,163,61,.45);background:rgba(232,163,61,.07);}'
+    + '#__mc_overlay .__mc-stp:focus-within{border-color:var(--mc-amber);box-shadow:0 0 0 2px rgba(232,163,61,.18);}'
+    + '#__mc_overlay .__mc-stp-tag{display:inline-flex;align-items:center;justify-content:center;width:22px;flex-shrink:0;font-size:11.5px;color:var(--mc-tx-3);background:rgba(255,255,255,.03);border-right:1px solid rgba(255,255,255,.07);}'
+    + '#__mc_overlay .__mc-stp.__mc-stp-on .__mc-stp-tag{color:var(--mc-amber);background:rgba(232,163,61,.09);border-right-color:rgba(232,163,61,.2);}'
+    + '#__mc_overlay .__mc-stp-btn{width:24px;flex-shrink:0;border:0;background:transparent;color:var(--mc-tx-3);font-size:14px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;transition:background .12s,color .12s;}'
+    + '#__mc_overlay .__mc-stp-btn:hover{background:rgba(255,255,255,.07);color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-stp-btn:active{background:var(--mc-amber-bg);color:var(--mc-amber);}'
+    + '#__mc_overlay .__mc-stp-in{flex:1;min-width:0;width:42px;border:0;background:transparent;color:var(--mc-tx-3);font-family:Consolas,monospace;font-size:12.5px;font-variant-numeric:tabular-nums;text-align:center;outline:none;padding:0 2px;user-select:text;}'
+    + '#__mc_overlay .__mc-stp.__mc-stp-on .__mc-stp-in,#__mc_overlay .__mc-stp.__mc-stp-plain .__mc-stp-in,#__mc_overlay .__mc-stp-in:focus{color:var(--mc-tx-1);font-weight:600;}'
+    + '#__mc_overlay .__mc-stp-lock{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:114px;height:30px;border-radius:8px;background:rgba(255,255,255,.025);border:1px dashed rgba(255,255,255,.12);color:var(--mc-tx-3);font-size:12px;}'
+    + '#__mc_overlay .__mc-stp-lock svg{width:12px;height:12px;flex-shrink:0;}'
+    + '#__mc_overlay .__mc-eff{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;}'
+    + '#__mc_overlay .__mc-eff-val{font-family:Consolas,monospace;font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap;color:var(--mc-tx-3);}'
+    + '#__mc_overlay .__mc-eff-val.__mc-eff-on{color:var(--mc-amber-hi);font-weight:600;}'
+    + '#__mc_overlay .__mc-icbtn{width:26px;height:26px;border-radius:6px;border:1px solid var(--mc-line);background:transparent;color:var(--mc-tx-3);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0;transition:all .14s;}'
+    + '#__mc_overlay .__mc-icbtn svg{width:13px;height:13px;}'
+    + '#__mc_overlay .__mc-icbtn:hover{border-color:var(--mc-amber-bd);color:var(--mc-amber);background:var(--mc-amber-bg);}'
+    + '#__mc_overlay .__mc-icbtn.__mc-icbtn-del:hover{border-color:var(--mc-red-bd);color:var(--mc-red);background:var(--mc-red-bg);}'
+    + '#__mc_overlay .__mc-pl-empty{padding:14px 16px;font-size:12px;color:var(--mc-tx-3);line-height:1.55;}'
+    + '#__mc_overlay .__mc-pl-foot{padding:11px 16px;border-top:1px solid var(--mc-line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}'
+    + '#__mc_overlay .__mc-pl-dd{position:relative;width:100%;max-width:300px;}'
+    + '#__mc_overlay .__mc-pl-pop{position:absolute;top:calc(100% + 4px);left:0;z-index:10;width:380px;max-width:min(380px,72vw);max-height:260px;overflow-y:auto;background:#141822;border:1px solid var(--mc-line-2);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.78);padding:5px;}'
+    + '#__mc_overlay .__mc-pl-pop[hidden]{display:none;}'
+    + '#__mc_overlay .__mc-pl-pop.__mc-ovr-dd-up{top:auto;bottom:calc(100% + 4px);}'
+    + '#__mc_overlay .__mc-pl-pop::-webkit-scrollbar{width:7px;}'
+    + '#__mc_overlay .__mc-pl-pop::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px;}'
+    + '#__mc_overlay .__mc-pl-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:7px 10px;border:0;background:transparent;color:var(--mc-tx-1);font-size:12.5px;border-radius:6px;cursor:pointer;text-align:left;font-family:inherit;}'
+    + '#__mc_overlay .__mc-pl-opt:hover{background:var(--mc-amber-bg);color:var(--mc-amber-hi);}'
+    + '#__mc_overlay .__mc-pl-opt-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}'
+    + '#__mc_overlay .__mc-pl-opt-nv{font-family:Consolas,monospace;font-size:11px;color:var(--mc-tx-3);flex-shrink:0;}'
+    + '#__mc_overlay .__mc-pl-hint{font-size:12px;color:var(--mc-tx-3);}';
 
   function ensureStyle(doc) {
     if (doc.getElementById('__mc_panel_style')) return;
@@ -847,7 +902,9 @@
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
     book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
     sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
-    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    rotate: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
   };
   function icSvg(name) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATHS[name] + '</svg>';
@@ -1366,7 +1423,7 @@
       + '" data-act="set" data-g="' + gi + '" data-i="' + ii + '">' + num;
   }
 
-  function itemHtml(m, it, gi, ii) {
+  function itemHtml(m, it, gi, ii, hideBadge) {
     /* 不常用柜子清单（2026-11-15）：一组多行（已配置行+尾部添加行），不走单项壳 */
     if (it.t === 'ucb') return ucbHtml(m, it);
     var bd = badgeOf(it.b);
@@ -1377,7 +1434,7 @@
       + (it.fail ? '<div class="__mc-ck __mc-fail-note">\u9519\u8bef\uff1a' + esc(it.fail) + '</div>' : '')
       + '</div>'
       + '<div class="__mc-ctl">' + ctlHtml(it, gi, ii) + '</div>'
-      + '<div class="__mc-badge ' + bd.cls + '">' + icSvg(bd.ic) + esc(bd.t) + '</div>'
+      + (hideBadge ? '' : '<div class="__mc-badge ' + bd.cls + '">' + icSvg(bd.ic) + esc(bd.t) + '</div>')
       + '</div>';
   }
 
@@ -1403,11 +1460,16 @@
       + '</div>';
   }
   function hasOpenDd() {
-    return !!(S.cfg && S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden]), .__mc-ts-pop:not([hidden])'));
+    return !!(S.cfg && S.cfg.querySelector('.__mc-ovr-dd-pop:not([hidden]), .__mc-ts-pop:not([hidden]), .__mc-pl-pop:not([hidden])'));
+  }
+  function isEditingStepper() {
+    if (STP_HOLD.active) return true;
+    var ae = S.host && S.host.activeElement;
+    return !!(ae && S.cfg && S.cfg.contains(ae) && ae.classList && ae.classList.contains('__mc-stp-in'));
   }
   function closeAllOvrDd() {
     if (!S.cfg) return;
-    var pops = S.cfg.querySelectorAll('.__mc-ovr-dd-pop, .__mc-ts-pop');
+    var pops = S.cfg.querySelectorAll('.__mc-ovr-dd-pop, .__mc-ts-pop, .__mc-pl-pop');
     for (var i = 0; i < pops.length; i++) {
       pops[i].hidden = true;
       pops[i].innerHTML = '';
@@ -1421,13 +1483,13 @@
     TS_UI.key = null; TS_UI.guid = null; TS_UI.itemK = null; TS_UI.val = null; TS_UI.dirty = false; TS_UI.q = ''; TS_UI.collapsed = Object.create(null);
     if (ST.cfgStale) setTimeout(flushCfgStale, 0); // 稍后补渲：本次点击若随即又开下拉，补渲时会让开
   }
-  /* 欠的右区重渲补上（见 renderCfg）：下拉全关着才补——仍开着说明用户正在用，继续等。 */
+  /* 欠的右区重渲补上（见 renderCfg）：下拉全关且不在步进编辑态才补。 */
   function flushCfgStale() {
-    if (ST.cfgStale && !hasOpenDd()) renderCfg();
+    if (ST.cfgStale && !hasOpenDd() && !isEditingStepper()) renderCfg();
   }
   /* 弹层方向与可视高度：下方空间 <300px 且上方更大 → 向上弹；不足 280px 时钳制 maxHeight 防被滚动容器裁切 */
   function ovrDdPlace(widget) {
-    var pop = widget.querySelector('.__mc-ovr-dd-pop');
+    var pop = widget.querySelector('.__mc-ovr-dd-pop, .__mc-pl-pop');
     var host = S.cfg || document.querySelector('#__mc_overlay');
     if (!pop || !host) return;
     var hr = host.getBoundingClientRect(), wr = widget.getBoundingClientRect();
@@ -2193,6 +2255,397 @@
     }
   }
 
+  /* ---- mcSpec 3：双参数步进表（pair / pairList）纯逻辑与渲染 ---- */
+  var STP_HOLD = { active: false, t1: null, t2: null, win: null, upFn: null };
+  function stopStpHold() {
+    if (STP_HOLD.t1 != null) { clearTimeout(STP_HOLD.t1); STP_HOLD.t1 = null; }
+    if (STP_HOLD.t2 != null) { clearInterval(STP_HOLD.t2); STP_HOLD.t2 = null; }
+    if (STP_HOLD.win && STP_HOLD.upFn) {
+      try { STP_HOLD.win.removeEventListener('mouseup', STP_HOLD.upFn); } catch (_) {}
+    }
+    STP_HOLD.win = null; STP_HOLD.upFn = null;
+    var was = STP_HOLD.active;
+    STP_HOLD.active = false;
+    if (was && ST.cfgStale) setTimeout(flushCfgStale, 0);
+  }
+  function pairStepDecimals(st) {
+    if (st == null || isNaN(st)) return 0;
+    var s = String(st);
+    var ix = s.indexOf('.');
+    return ix === -1 ? 0 : Math.min(6, s.length - ix - 1);
+  }
+  function pairRound(v, dec) {
+    if (!dec) return Math.round(v);
+    var p = Math.pow(10, dec);
+    return Math.round(v * p) / p;
+  }
+  function pairClampAxis(v, spec) {
+    var n = typeof v === 'number' ? v : parseFloat(v);
+    if (isNaN(n)) n = (spec && typeof spec.min === 'number') ? spec.min : 0;
+    if (spec && typeof spec.min === 'number' && n < spec.min) n = spec.min;
+    if (spec && typeof spec.max === 'number' && n > spec.max) n = spec.max;
+    if (spec && spec.t === 'float') return pairRound(n, Math.max(pairStepDecimals(spec.st), 3));
+    return Math.round(n);
+  }
+  function pairSanitizeInput(raw, isFloat, allowNeg) {
+    var s = String(raw == null ? '' : raw);
+    var neg = allowNeg && s.charAt(0) === '-';
+    var body = (neg ? s.slice(1) : s).replace(isFloat ? /[^\d.]/g : /[^\d]/g, '');
+    if (isFloat) {
+      var parts = body.split('.');
+      if (parts.length > 2) body = parts[0] + '.' + parts.slice(1).join('');
+    }
+    return (neg ? '-' : '') + body;
+  }
+  function pairStepValue(cur, dir, mult, spec, zeroNative) {
+    var st = (spec && typeof spec.st === 'number' && spec.st > 0) ? spec.st : (spec && spec.t === 'float' ? 0.1 : 1);
+    var dec = spec && spec.t === 'float' ? Math.max(pairStepDecimals(st), 1) : 0;
+    var c = typeof cur === 'number' && !isNaN(cur) ? cur : 0;
+    var delta = dir * st * (mult || 1);
+    var next = (zeroNative && c === 0 && dir > 0 && spec && typeof spec.native === 'number')
+      ? (spec.native + delta)
+      : (c + delta);
+    next = pairRound(next, dec);
+    return pairClampAxis(next, spec);
+  }
+  function pairColMeta(g, isList) {
+    var c = (g && g.columns) || {};
+    var a0 = (c.axes && c.axes[0]) || {};
+    var a1 = (c.axes && c.axes[1]) || {};
+    return {
+      itemHeader: c.itemHeader || '\u9879\u76ee',
+      resultHeader: c.resultHeader || (isList ? '\u751f\u6548 / \u5220\u9664' : '\u751f\u6548 / \u91cd\u7f6e'),
+      sep: c.sep || '\u00d7',
+      zeroLabel: c.zeroLabel === undefined ? null : c.zeroLabel,
+      axes: [
+        { header: a0.header || '\u53c2\u6570 1', tag: a0.tag || '1', min: a0.min, max: a0.max, st: a0.st },
+        { header: a1.header || '\u53c2\u6570 2', tag: a1.tag || '2', min: a1.min, max: a1.max, st: a1.st }
+      ]
+    };
+  }
+  function pairAxisSpec(a, colA) {
+    a = a || {}; colA = colA || {};
+    return {
+      k: a.k || null,
+      t: a.t || 'int',
+      min: typeof a.min === 'number' ? a.min : (typeof colA.min === 'number' ? colA.min : null),
+      max: typeof a.max === 'number' ? a.max : (typeof colA.max === 'number' ? colA.max : null),
+      st: typeof a.st === 'number' ? a.st : (typeof colA.st === 'number' ? colA.st : (a.t === 'float' ? 0.1 : 1)),
+      tag: a.tag || colA.tag || '',
+      native: typeof a.native === 'number' ? a.native : null,
+      fixed: typeof a.fixed === 'number' ? a.fixed : null,
+      fixedText: a.fixedText || null
+    };
+  }
+  function pairAxisZeroNative(spec, colMeta) {
+    if (!spec || spec.fixed != null || spec.native == null) return false;
+    if (colMeta && colMeta.zeroLabel === '') return false;
+    return spec.min == null || spec.min <= 0;
+  }
+  function pairEff(axes, colMeta) {
+    var s0 = pairAxisSpec(axes && axes[0], colMeta.axes[0]);
+    var s1 = pairAxisSpec(axes && axes[1], colMeta.axes[1]);
+    var z0 = pairAxisZeroNative(s0, colMeta), z1 = pairAxisZeroNative(s1, colMeta);
+    var showEff = z0 || z1;
+    if (!showEff) return { showEff: false, custom: false, text: '' };
+    var v0 = axes[0] && axes[0].v != null ? +axes[0].v : 0;
+    var v1 = axes[1] && axes[1].v != null ? +axes[1].v : 0;
+    var custom = (z0 && v0 !== 0) || (z1 && v1 !== 0);
+    var zl = (colMeta.zeroLabel != null && colMeta.zeroLabel !== '') ? colMeta.zeroLabel : '\u539f\u751f';
+    if (!custom) return { showEff: true, custom: false, text: zl };
+    var e0 = s0.fixed != null ? s0.fixed : (z0 && v0 === 0 ? s0.native : v0);
+    var e1 = s1.fixed != null ? s1.fixed : (z1 && v1 === 0 ? s1.native : v1);
+    return { showEff: true, custom: true, text: fmt(e0) + colMeta.sep + fmt(e1) };
+  }
+  function pairNativePill(it, colMeta) {
+    if (it && it.nativeText) return it.nativeText;
+    if (colMeta && colMeta.zeroLabel === '') return '';
+    var axes = (it && it.axes) || [];
+    if (axes.length !== 2) return '';
+    var s0 = pairAxisSpec(axes[0], colMeta.axes[0]), s1 = pairAxisSpec(axes[1], colMeta.axes[1]);
+    var b0 = s0.fixed != null ? s0.fixed : s0.native;
+    var b1 = s1.fixed != null ? s1.fixed : s1.native;
+    if (b0 == null || b1 == null || (s0.native == null && s1.native == null)) return '';
+    var zl = (colMeta.zeroLabel != null && colMeta.zeroLabel !== '') ? colMeta.zeroLabel : '\u539f\u751f';
+    return zl + ' ' + fmt(b0) + colMeta.sep + fmt(b1);
+  }
+  function plParse(raw, vSep) {
+    var out = [], seen = Object.create(null);
+    var sep = vSep || 'x';
+    String(raw == null ? '' : raw).split(',').forEach(function (seg) {
+      seg = seg.trim();
+      if (!seg) return;
+      var ix = seg.indexOf(':');
+      if (ix <= 0) return;
+      var id = seg.substring(0, ix).trim();
+      if (!id || seen[id]) return;
+      var body = seg.substring(ix + 1).trim();
+      var parts = sep === 'x' ? body.split(/x/i) : body.split(sep);
+      if (parts.length !== 2) return;
+      var v0 = parseFloat(parts[0].trim()), v1 = parseFloat(parts[1].trim());
+      if (isNaN(v0) || isNaN(v1)) return;
+      seen[id] = true;
+      out.push({ id: id, v0: v0, v1: v1 });
+    });
+    return out;
+  }
+  function plSerialize(rows, vSep) {
+    var sep = vSep || 'x';
+    return (rows || []).slice().sort(function (a, b) {
+      var na = /^\d+$/.test(a.id), nb = /^\d+$/.test(b.id);
+      if (na && nb) return (+a.id) - (+b.id);
+      return String(a.id).localeCompare(String(b.id));
+    }).map(function (r) {
+      return r.id + ':' + fmt(r.v0) + sep + fmt(r.v1);
+    }).join(',');
+  }
+  function plEntryOf(it, id) {
+    var list = (it && it.entries) || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+    return null;
+  }
+  function plAxisSpec(colA, it, nativeVal) {
+    var min = typeof colA.min === 'number' ? colA.min : (typeof it.min === 'number' ? it.min : 0);
+    var max = typeof colA.max === 'number' ? colA.max : (typeof it.max === 'number' ? it.max : null);
+    var st = typeof colA.st === 'number' ? colA.st : (typeof it.st === 'number' ? it.st : 1);
+    var isF = st % 1 !== 0;
+    return { t: isF ? 'float' : 'int', min: min, max: max, st: st, tag: colA.tag || '', native: typeof nativeVal === 'number' ? nativeVal : null };
+  }
+  function plEntryEff(row, entry, colMeta, it) {
+    var hasN = !!(entry && entry.native && entry.native.length === 2);
+    var s0 = plAxisSpec(colMeta.axes[0], it, hasN ? entry.native[0] : null);
+    var s1 = plAxisSpec(colMeta.axes[1], it, hasN ? entry.native[1] : null);
+    var z0 = colMeta.zeroLabel !== '' && (s0.min == null || s0.min <= 0);
+    var z1 = colMeta.zeroLabel !== '' && (s1.min == null || s1.min <= 0);
+    var zl = (colMeta.zeroLabel != null && colMeta.zeroLabel !== '') ? colMeta.zeroLabel : '\u539f\u751f';
+    if (z0 && z1 && row.v0 === 0 && row.v1 === 0) return { custom: false, text: zl };
+    var e0 = (z0 && row.v0 === 0 && hasN) ? entry.native[0] : row.v0;
+    var e1 = (z1 && row.v1 === 0 && hasN) ? entry.native[1] : row.v1;
+    return { custom: true, text: fmt(e0) + colMeta.sep + fmt(e1) };
+  }
+  window.__mcPair = {
+    stepDecimals: pairStepDecimals, clampAxis: pairClampAxis, sanitizeInput: pairSanitizeInput,
+    stepValue: pairStepValue, pairEff: pairEff, pairNativePill: pairNativePill,
+    plParse: plParse, plSerialize: plSerialize, plEntryEff: plEntryEff
+  };
+
+  function pairHeadHtml(colMeta, showEff, hidden) {
+    return '<div class="__mc-dim-head' + (showEff ? '' : ' __mc-dim-noeff') + '"' + (hidden ? ' style="display:none"' : '') + '>'
+      + '<span>' + esc(colMeta.itemHeader) + '</span>'
+      + '<span class="__mc-dim-hc">' + esc(colMeta.axes[0].header) + '</span>'
+      + '<span></span>'
+      + '<span class="__mc-dim-hc">' + esc(colMeta.axes[1].header) + '</span>'
+      + (showEff ? '<span class="__mc-dim-hr">' + esc(colMeta.resultHeader) + '</span>' : '')
+      + '</div>';
+  }
+  function pairStepperHtml(val, spec, zeroNative, attrs) {
+    var v = val == null ? 0 : +val;
+    var custom = zeroNative && v !== 0;
+    var cls = '__mc-stp' + (custom ? ' __mc-stp-on' : (zeroNative ? '' : ' __mc-stp-plain'));
+    var tip = (spec.tag ? spec.tag + ' ' : '')
+      + (spec.native != null ? '\u539f\u751f ' + fmt(spec.native) + '\uff1b' : '')
+      + (zeroNative ? '0 = \u539f\u751f\uff1b' : '')
+      + (spec.max != null ? '\u4e0a\u9650 ' + fmt(spec.max) + '\uff1b' : '')
+      + '\u652f\u6301\u957f\u6309 / \u6eda\u8f6e / \u2191\u2193 / \u76f4\u63a5\u8f93\u5165';
+    return '<div class="' + cls + '" data-zn="' + (zeroNative ? '1' : '0') + '">'
+      + (spec.tag ? '<span class="__mc-stp-tag">' + esc(spec.tag) + '</span>' : '')
+      + '<button type="button" class="__mc-stp-btn" data-act="stp-dec"' + attrs + ' aria-label="\u51cf\u5c11" title="\u51cf\u5c11\uff08\u957f\u6309\u8fde\u51cf\uff09">\u2212</button>'
+      + '<input type="text" class="__mc-stp-in" inputmode="' + (spec.t === 'float' ? 'decimal' : 'numeric') + '" value="' + esc(fmt(v)) + '"' + attrs + ' title="' + esc(tip) + '">'
+      + '<button type="button" class="__mc-stp-btn" data-act="stp-inc"' + attrs + ' aria-label="\u589e\u52a0" title="\u589e\u52a0\uff08\u957f\u6309\u8fde\u589e\uff09">+</button>'
+      + '</div>';
+  }
+  function pairEffInnerHtml(eff, gi, ii) {
+    if (!eff.custom) return '<span class="__mc-eff-val">' + esc(eff.text) + '</span>';
+    return '<span class="__mc-eff-val __mc-eff-on">' + esc(eff.text) + '</span>'
+      + '<button type="button" class="__mc-icbtn" data-act="pair-reset" data-g="' + gi + '" data-i="' + ii + '" title="\u6062\u590d\u539f\u751f\uff08\u5f52\u96f6\uff09" aria-label="\u6062\u590d\u539f\u751f">' + icSvg('rotate') + '</button>';
+  }
+  function pairRowHtml(m, g, it, gi, ii, grpBadge, showEff) {
+    var colMeta = pairColMeta(g, false);
+    var axes = it.axes || [];
+    if (axes.length !== 2) return '';
+    var s0 = pairAxisSpec(axes[0], colMeta.axes[0]), s1 = pairAxisSpec(axes[1], colMeta.axes[1]);
+    var z0 = pairAxisZeroNative(s0, colMeta), z1 = pairAxisZeroNative(s1, colMeta);
+    var pill = pairNativePill(it, colMeta);
+    var eff = pairEff(axes, colMeta);
+    var diffB = (grpBadge && it.b && it.b !== grpBadge) ? badgeOf(it.b) : null;
+    var c0 = s0.fixed != null
+      ? '<div class="__mc-stp-lock">' + icSvg('lock') + '<span>' + esc(s0.fixedText || ('\u6052\u5b9a ' + fmt(s0.fixed))) + '</span></div>'
+      : pairStepperHtml(axes[0].v, s0, z0, ' data-kind="pair" data-g="' + gi + '" data-i="' + ii + '" data-ax="0"');
+    var c1 = s1.fixed != null
+      ? '<div class="__mc-stp-lock">' + icSvg('lock') + '<span>' + esc(s1.fixedText || ('\u6052\u5b9a ' + fmt(s1.fixed))) + '</span></div>'
+      : pairStepperHtml(axes[1].v, s1, z1, ' data-kind="pair" data-g="' + gi + '" data-i="' + ii + '" data-ax="1"');
+    return '<div class="__mc-dim-row' + (showEff ? '' : ' __mc-dim-noeff') + (it.highlight ? ' __mc-dim-hi' : '') + (m.missing ? ' __mc-missing' : '') + '" data-pair-row="' + gi + ':' + ii + '">'
+      + '<div class="__mc-dim-info"><div class="__mc-dim-top"><span class="__mc-dim-nm">' + esc(it.l) + '</span>'
+      + (pill ? '<span class="__mc-native-pill">' + esc(pill) + '</span>' : '')
+      + (diffB ? '<span class="__mc-dim-btag ' + diffB.cls + '">' + icSvg(diffB.ic) + esc(diffB.t) + '</span>' : '')
+      + '</div>' + (it.note ? '<div class="__mc-dim-note">' + esc(it.note) + '</div>' : '') + '</div>'
+      + c0 + '<span class="__mc-dim-sep">' + esc(colMeta.sep) + '</span>' + c1
+      + (showEff ? '<div class="__mc-eff">' + pairEffInnerHtml(eff, gi, ii) + '</div>' : '')
+      + '</div>';
+  }
+  function plRowHtml(m, g, it, gi, ii, row, colMeta) {
+    var entry = plEntryOf(it, row.id);
+    var name = entry ? entry.name : ('#' + row.id);
+    var hasN = !!(entry && entry.native && entry.native.length === 2);
+    var s0 = plAxisSpec(colMeta.axes[0], it, hasN ? entry.native[0] : null);
+    var s1 = plAxisSpec(colMeta.axes[1], it, hasN ? entry.native[1] : null);
+    var z0 = colMeta.zeroLabel !== '' && (s0.min == null || s0.min <= 0);
+    var z1 = colMeta.zeroLabel !== '' && (s1.min == null || s1.min <= 0);
+    var zl = (colMeta.zeroLabel != null && colMeta.zeroLabel !== '') ? colMeta.zeroLabel : '\u539f\u751f';
+    var pill = hasN ? (zl + ' ' + fmt(entry.native[0]) + colMeta.sep + fmt(entry.native[1])) : '';
+    var eff = plEntryEff(row, entry, colMeta, it);
+    var baseAttrs = ' data-kind="pl" data-g="' + gi + '" data-i="' + ii + '" data-id="' + esc(row.id) + '"';
+    return '<div class="__mc-dim-row' + (m.missing ? ' __mc-missing' : '') + '" data-pl-row="' + gi + ':' + ii + ':' + esc(row.id) + '">'
+      + '<div class="__mc-dim-info"><div class="__mc-dim-top"><span class="__mc-dim-nm">' + esc(name) + '</span>'
+      + (pill ? '<span class="__mc-native-pill">' + esc(pill) + '</span>' : '')
+      + '</div>' + (entry && entry.note ? '<div class="__mc-dim-note">' + esc(entry.note) + '</div>' : '') + '</div>'
+      + pairStepperHtml(row.v0, s0, z0, baseAttrs + ' data-ax="0"')
+      + '<span class="__mc-dim-sep">' + esc(colMeta.sep) + '</span>'
+      + pairStepperHtml(row.v1, s1, z1, baseAttrs + ' data-ax="1"')
+      + '<div class="__mc-eff"><span class="__mc-eff-val' + (eff.custom ? ' __mc-eff-on' : '') + '">' + esc(eff.text) + '</span>'
+      + '<button type="button" class="__mc-icbtn __mc-icbtn-del" data-act="pl-del" data-g="' + gi + '" data-i="' + ii + '" data-id="' + esc(row.id) + '" title="\u5220\u9664\u5373\u6062\u590d\u539f\u751f" aria-label="\u5220\u9664">' + icSvg('x') + '</button></div>'
+      + '</div>';
+  }
+  function pairListHtml(m, g, it, gi, ii) {
+    var colMeta = pairColMeta(g, true);
+    var rows = plParse(it.v, it.valueSep);
+    var h = '<div class="__mc-pl-wrap" data-g="' + gi + '" data-i="' + ii + '">'
+      + pairHeadHtml(colMeta, true, rows.length === 0);
+    if (!rows.length) {
+      h += '<div class="__mc-pl-empty">' + esc(it.emptyText || '\u6682\u65e0\u81ea\u5b9a\u4e49\u6761\u76ee\u3002\u70b9\u51fb\u4e0b\u65b9\u4e0b\u62c9\u6846\u9009\u62e9\u8981\u8c03\u6574\u7684\u9879\u76ee\uff0c\u6dfb\u52a0\u540e\u53ef\u5728\u540c\u4e00\u884c\u76f4\u63a5\u8c03\u6574\u3002') + '</div>';
+    } else {
+      for (var r = 0; r < rows.length; r++) h += plRowHtml(m, g, it, gi, ii, rows[r], colMeta);
+    }
+    h += '<div class="__mc-pl-foot' + (m.missing ? ' __mc-missing' : '') + '">'
+      + '<div class="__mc-pl-dd" data-g="' + gi + '" data-i="' + ii + '">'
+      + '<button type="button" class="__mc-ovr-dd-btn __mc-ovr-dd-ph" data-act="pl-dd-toggle">'
+      + esc(it.placeholder || '\u9009\u62e9\u9879\u76ee\u6dfb\u52a0\u2026') + '<span class="__mc-ovr-dd-caret">\u25be</span></button>'
+      + '<div class="__mc-pl-pop" hidden></div>'
+      + '</div>'
+      + (it.note ? '<span class="__mc-pl-hint">' + esc(it.note) + '</span>' : '')
+      + '</div></div>';
+    return h;
+  }
+  function plDdShow(widget, m, g, it) {
+    var pop = widget.querySelector('.__mc-pl-pop');
+    if (!pop) return;
+    var entries = (it && it.entries) || [];
+    var colMeta = pairColMeta(g, true);
+    var zl = (colMeta.zeroLabel != null && colMeta.zeroLabel !== '') ? colMeta.zeroLabel : '\u539f\u751f';
+    var have = Object.create(null);
+    plParse(it ? it.v : '', it && it.valueSep).forEach(function (r) { have[r.id] = true; });
+    var h = '';
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      if (!e || have[String(e.id)]) continue;
+      var nv = (e.native && e.native.length === 2) ? (zl + ' ' + fmt(e.native[0]) + colMeta.sep + fmt(e.native[1])) : '';
+      h += '<button type="button" class="__mc-pl-opt" data-act="pl-dd-opt" data-id="' + esc(e.id) + '">'
+        + '<span class="__mc-pl-opt-nm">' + esc(e.name) + '</span>'
+        + (nv ? '<span class="__mc-pl-opt-nv">' + esc(nv) + '</span>' : '')
+        + '</button>';
+    }
+    pop.innerHTML = h || ('<div class="__mc-pl-empty" style="padding:8px 10px">'
+      + (entries.length ? '\u5168\u90e8 ' + entries.length + ' \u9879\u5df2\u5728\u5217' : '\u5019\u9009\u76ee\u5f55\u4e3a\u7a7a') + '</div>');
+    pop.hidden = false;
+    ovrDdPlace(widget);
+  }
+  function sendAxisSet(m, axisKey, value) {
+    var r = routeOf(axisKey);
+    window.__mcOutbox.push({ type: 'MC_SET', guid: m.guid, section: r[0], key: axisKey, value: value });
+  }
+  function syncStepperBox(stpEl, val) {
+    if (!stpEl) return;
+    var zn = stpEl.getAttribute('data-zn') === '1';
+    stpEl.classList.toggle('__mc-stp-on', zn && +val !== 0);
+  }
+  function applyStepperChange(el, nextVal, fromInput) {
+    var m = curMod(); if (!m) return;
+    var kind = el.getAttribute('data-kind');
+    var gi = +el.getAttribute('data-g'), ii = +el.getAttribute('data-i'), ax = +el.getAttribute('data-ax');
+    var g = m.groups[gi], it = itemOf(m, gi, ii);
+    if (!g || !it) return;
+    var rowEl = el.closest('.__mc-dim-row');
+    var stpEl = el.closest('.__mc-stp');
+    var inp = stpEl ? stpEl.querySelector('.__mc-stp-in') : null;
+    if (kind === 'pair') {
+      var colMeta = pairColMeta(g, false);
+      var a = it.axes && it.axes[ax];
+      if (!a || a.fixed != null || m.missing) return;
+      var spec = pairAxisSpec(a, colMeta.axes[ax]);
+      var nv = pairClampAxis(nextVal, spec);
+      var changed = +a.v !== nv;
+      a.v = nv;
+      if (inp && !fromInput) inp.value = fmt(nv);
+      syncStepperBox(stpEl, nv);
+      if (rowEl) {
+        var effEl = rowEl.querySelector('.__mc-eff');
+        if (effEl) effEl.innerHTML = pairEffInnerHtml(pairEff(it.axes, colMeta), gi, ii);
+      }
+      if (changed) {
+        throttleSend('p' + gi + '_' + ii + '_' + ax, function () { sendAxisSet(m, a.k, a.v); });
+        toast('\u5df2\u4fdd\u5b58\uff1a' + m.name + ' \u00b7 ' + it.l + (spec.tag ? '\uff08' + spec.tag + '\uff09' : '') + ' = ' + fmt(nv), it.b);
+      }
+      return;
+    }
+    if (kind === 'pl') {
+      if (m.missing) return;
+      var id = el.getAttribute('data-id');
+      var colMeta2 = pairColMeta(g, true);
+      var rows = plParse(it.v, it.valueSep);
+      var row = null;
+      for (var r = 0; r < rows.length; r++) if (rows[r].id === id) { row = rows[r]; break; }
+      if (!row) return;
+      var entry = plEntryOf(it, id);
+      var hasN = !!(entry && entry.native && entry.native.length === 2);
+      var spec2 = plAxisSpec(colMeta2.axes[ax], it, hasN ? entry.native[ax] : null);
+      var nv2 = pairClampAxis(nextVal, spec2);
+      var prev2 = ax === 0 ? row.v0 : row.v1;
+      var changed2 = +prev2 !== nv2;
+      if (ax === 0) row.v0 = nv2; else row.v1 = nv2;
+      if (changed2) it.v = plSerialize(rows, it.valueSep);
+      if (inp && !fromInput) inp.value = fmt(nv2);
+      syncStepperBox(stpEl, nv2);
+      if (rowEl) {
+        var effVal = rowEl.querySelector('.__mc-eff-val');
+        if (effVal) {
+          var eff2 = plEntryEff(row, entry, colMeta2, it);
+          effVal.textContent = eff2.text;
+          effVal.classList.toggle('__mc-eff-on', eff2.custom);
+        }
+      }
+      if (changed2) {
+        throttleSend('pl' + gi + '_' + ii + '_' + id, function () { sendSet(m, it, it.v); });
+        toast('\u5df2\u4fdd\u5b58\uff1a' + m.name + ' \u00b7 ' + (entry ? entry.name : '#' + id) + (spec2.tag ? '\uff08' + spec2.tag + '\uff09' : '') + ' = ' + fmt(nv2), it.b);
+      }
+    }
+  }
+  function stepStepperEl(el, dir, mult) {
+    var m = curMod(); if (!m) return;
+    var kind = el.getAttribute('data-kind');
+    var gi = +el.getAttribute('data-g'), ii = +el.getAttribute('data-i'), ax = +el.getAttribute('data-ax');
+    var g = m.groups[gi], it = itemOf(m, gi, ii);
+    if (!g || !it) return;
+    var stpEl = el.closest('.__mc-stp');
+    var zn = !!(stpEl && stpEl.getAttribute('data-zn') === '1');
+    if (kind === 'pair') {
+      var colMeta = pairColMeta(g, false);
+      var a = it.axes && it.axes[ax];
+      if (!a || a.fixed != null) return;
+      var spec = pairAxisSpec(a, colMeta.axes[ax]);
+      applyStepperChange(el, pairStepValue(a.v, dir, mult, spec, zn), false);
+    } else if (kind === 'pl') {
+      var id = el.getAttribute('data-id');
+      var colMeta2 = pairColMeta(g, true);
+      var rows = plParse(it.v, it.valueSep), row = null;
+      for (var r = 0; r < rows.length; r++) if (rows[r].id === id) { row = rows[r]; break; }
+      if (!row) return;
+      var entry = plEntryOf(it, id);
+      var hasN = !!(entry && entry.native && entry.native.length === 2);
+      var spec2 = plAxisSpec(colMeta2.axes[ax], it, hasN ? entry.native[ax] : null);
+      applyStepperChange(el, pairStepValue(ax === 0 ? row.v0 : row.v1, dir, mult, spec2, zn), false);
+    }
+  }
+
   /* ================= v2 任务 10：卸载动作区 + 确认弹窗（原型 delHtml 照抄） ================= */
 
   /* 维护动作区（原型 detailHtml 的"维护动作"行，视觉同 .mc-grp 段）：kv 布局 + danger"卸载…"钮。
@@ -2431,7 +2884,7 @@
   function renderCfg(keepDd) {
     if (!S.cfg) return;
     if (ST.errView) { renderErrCfg(); return; }
-    if (keepDd && hasOpenDd()) { ST.cfgStale = true; return; }
+    if (keepDd && (hasOpenDd() || isEditingStepper())) { ST.cfgStale = true; return; }
     if (!ST.snap) {
       S.cfg.innerHTML = '<div class="__mc-loading">\u6b63\u5728\u8bfb\u53d6 mod \u914d\u7f6e\u2026</div>';
       return;
@@ -2460,6 +2913,9 @@
       +     (topActs ? '<div class="__mc-hero-acts">' + topActs + '</div>' : '')
       +   '</div>'
       +   (m.desc ? '<div class="__mc-mod-desc">' + esc(m.desc) + '</div>' : '')
+      +   (m.notice ? '<div class="__mc-banner __mc-bn-org __mc-hero-notice"><span class="__mc-banner-ic">' + icSvg('warn') + '</span><div class="__mc-banner-bd">'
+          + (/^(\u4f7f\u7528\u63d0\u9192|\u6ce8\u610f)[\uff1a:]/.test(String(m.notice)) ? esc(m.notice) : '<b>\u4f7f\u7528\u63d0\u9192\uff1a</b>' + esc(m.notice))
+          + '</div></div>' : '')
       + '</div>';
 
     if (ws && m.wsOver) {
@@ -2511,13 +2967,62 @@
     }
 
     for (var gi = 0; gi < m.groups.length; gi++) {
-      var gh = '';
-      for (var ii = 0; ii < m.groups[gi].items.length; ii++)
-        if (!hiddenItem(m, m.groups[gi].items[ii]))
-          gh += itemHtml(m, m.groups[gi].items[ii], gi, ii);
-      if (gh) h += '<div class="__mc-grp"><div class="__mc-card-hd"><h3>' + esc(m.groups[gi].title) + '</h3>'
-        + (ws ? '<span class="__mc-hd-tag">\u4e0e\u6e38\u620f\u81ea\u5e26\u8bbe\u7f6e\u9875\u540c\u6b65</span>' : '')
-        + '</div><div class="__mc-card-bd">' + gh + '</div></div>';
+      var grp = m.groups[gi];
+      var visIdx = [];
+      for (var ii = 0; ii < grp.items.length; ii++)
+        if (!hiddenItem(m, grp.items[ii])) visIdx.push(ii);
+      if (!visIdx.length) continue;
+      var hasPairOrList = false;
+      for (var vi = 0; vi < visIdx.length; vi++) {
+        var vt = grp.items[visIdx[vi]].t;
+        if (vt === 'pair' || vt === 'pairList') { hasPairOrList = true; break; }
+      }
+      var grpBadge = grp.badge || null;
+      if (!grpBadge && (grp.columns || hasPairOrList)) {
+        var b0 = grp.items[visIdx[0]].b, sameB = true;
+        for (var bi = 1; bi < visIdx.length; bi++) if (grp.items[visIdx[bi]].b !== b0) { sameB = false; break; }
+        if (sameB && b0) grpBadge = b0;
+      }
+      var hideNormBadge = !!(grp.badge);
+      var bodyH = '', curKind = null, buf = '', pairRunEff = false;
+      function flushRun() {
+        if (!buf) return;
+        if (curKind === 'pair') bodyH += '<div class="__mc-dim-tbl">' + pairHeadHtml(pairColMeta(grp, false), pairRunEff, false) + buf + '</div>';
+        else if (curKind === 'norm') bodyH += '<div class="__mc-card-bd">' + buf + '</div>';
+        else bodyH += buf;
+        buf = ''; curKind = null; pairRunEff = false;
+      }
+      for (var k = 0; k < visIdx.length; k++) {
+        var idx = visIdx[k], it = grp.items[idx];
+        if (it.t === 'pair') {
+          if (curKind !== 'pair') {
+            flushRun(); curKind = 'pair'; pairRunEff = false;
+            var cmP = pairColMeta(grp, false);
+            for (var pk = k; pk < visIdx.length && grp.items[visIdx[pk]].t === 'pair'; pk++)
+              if (pairEff(grp.items[visIdx[pk]].axes, cmP).showEff) { pairRunEff = true; break; }
+          }
+          buf += pairRowHtml(m, grp, it, gi, idx, grpBadge, pairRunEff);
+        } else if (it.t === 'pairList') {
+          flushRun(); curKind = 'pl';
+          buf += pairListHtml(m, grp, it, gi, idx);
+          flushRun();
+        } else {
+          if (curKind !== 'norm') { flushRun(); curKind = 'norm'; }
+          buf += itemHtml(m, it, gi, idx, hideNormBadge && it.b === grp.badge);
+        }
+      }
+      flushRun();
+      if (!bodyH) continue;
+      var metaH = '';
+      if (grp.note) metaH += '<span>' + esc(grp.note) + '</span>';
+      else if (ws) metaH += '<span>\u4e0e\u6e38\u620f\u81ea\u5e26\u8bbe\u7f6e\u9875\u540c\u6b65</span>';
+      if (grpBadge) {
+        var gbd = badgeOf(grpBadge);
+        metaH += '<span class="__mc-hd-badge ' + gbd.cls + '">' + icSvg(gbd.ic) + esc(gbd.t) + '</span>';
+      }
+      h += '<div class="__mc-grp"><div class="__mc-card-hd"><h3>' + esc(grp.title) + '</h3>'
+        + (metaH ? '<span class="__mc-hd-meta">' + metaH + '</span>' : '')
+        + '</div>' + bodyH + '</div>';
     }
     if (m.groups.length === 0) {
       var emptyHd = m.missing ? '\u5b89\u88c5' : '\u8bbe\u7f6e';
@@ -3784,7 +4289,7 @@
       var t = e.target;
       if (!t.closest) return;
       /* v2.0.7 / mcSpec 3 dd 下拉：点击下拉以外区域关闭已打开的弹出层 */
-      if (!t.closest('.__mc-ovr-dd') && !t.closest('.__mc-ts-dd')) closeAllOvrDd();
+      if (!t.closest('.__mc-ovr-dd') && !t.closest('.__mc-ts-dd') && !t.closest('.__mc-pl-dd')) closeAllOvrDd();
       /* v3：仓库动作只保留 行内 更新·降级·安装 → 确认弹窗（back/chk/updall/repogoto 随
        * 仓库页退役；检查更新在头部按钮）。 */
       var ra = t.closest('[data-ract]');
@@ -4011,6 +4516,100 @@
         toast('\u5df2\u5220\u9664\uff1a' + m.name + ' \u00b7 ' + (ucbGoneCab ? ucbGoneCab.n : '#' + ucbGone) + ' \u2192 \u6062\u590d\u539f\u751f\u9ad8\u5ea6', 'now');
         return;
       }
+      /* mcSpec 3：pair 重置归零 */
+      var prst = t.closest('[data-act="pair-reset"]');
+      if (prst) {
+        if (m.missing) return;
+        var rgi = +prst.getAttribute('data-g'), rii = +prst.getAttribute('data-i');
+        var rg = m.groups[rgi], rit = itemOf(m, rgi, rii);
+        if (!rg || !rit || !rit.axes) return;
+        var rcm = pairColMeta(rg, false);
+        var rRow = prst.closest('.__mc-dim-row');
+        var rStps = rRow ? rRow.querySelectorAll('.__mc-stp') : [];
+        var rStpIdx = 0;
+        for (var rax = 0; rax < rit.axes.length; rax++) {
+          var ra = rit.axes[rax];
+          if (ra.fixed != null) continue;
+          var rSpec = pairAxisSpec(ra, rcm.axes[rax]);
+          var rZn = pairAxisZeroNative(rSpec, rcm);
+          var rStp = rStps[rStpIdx++];
+          if (rZn && +ra.v !== 0) {
+            ra.v = 0;
+            sendAxisSet(m, ra.k, 0);
+            if (rStp) {
+              var rIn = rStp.querySelector('.__mc-stp-in');
+              if (rIn) rIn.value = '0';
+              syncStepperBox(rStp, 0);
+            }
+          }
+        }
+        if (rRow) {
+          var rEff = rRow.querySelector('.__mc-eff');
+          if (rEff) rEff.innerHTML = pairEffInnerHtml(pairEff(rit.axes, rcm), rgi, rii);
+        }
+        toast('\u5df2\u6062\u590d\u539f\u751f\uff1a' + m.name + ' \u00b7 ' + rit.l, rit.b);
+        return;
+      }
+      /* mcSpec 3：pairList 下拉开关 / 选中添加 / 删除行 */
+      var plT = t.closest('[data-act="pl-dd-toggle"]');
+      if (plT) {
+        if (m.missing) return;
+        var plW = plT.closest('.__mc-pl-dd');
+        var plPop = plW && plW.querySelector('.__mc-pl-pop');
+        var plWasOpen = plPop && !plPop.hidden;
+        closeAllOvrDd();
+        if (!plWasOpen && plW) {
+          var pgi = +plW.getAttribute('data-g'), pii = +plW.getAttribute('data-i');
+          var pg = m.groups[pgi], pit = itemOf(m, pgi, pii);
+          if (pg && pit) plDdShow(plW, m, pg, pit);
+        }
+        return;
+      }
+      var plO = t.closest('[data-act="pl-dd-opt"]');
+      if (plO) {
+        var plW2 = plO.closest('.__mc-pl-dd');
+        if (!plW2) return;
+        var pgi2 = +plW2.getAttribute('data-g'), pii2 = +plW2.getAttribute('data-i');
+        var pg2 = m.groups[pgi2], pit2 = itemOf(m, pgi2, pii2);
+        if (!pg2 || !pit2) return;
+        var pid = plO.getAttribute('data-id');
+        var pEntry = plEntryOf(pit2, pid);
+        closeAllOvrDd();
+        var pRows = plParse(pit2.v, pit2.valueSep);
+        if (pRows.some(function (x) { return x.id === pid; })) {
+          toast('\u8be5\u9879\u5df2\u5728\u5217\u8868\u4e2d', 'info');
+          return;
+        }
+        var pcm2 = pairColMeta(pg2, true);
+        var hasN2 = !!(pEntry && pEntry.native && pEntry.native.length === 2);
+        var ps0 = plAxisSpec(pcm2.axes[0], pit2, hasN2 ? pEntry.native[0] : null);
+        var ps1 = plAxisSpec(pcm2.axes[1], pit2, hasN2 ? pEntry.native[1] : null);
+        var iv0 = (pcm2.zeroLabel !== '' && (ps0.min == null || ps0.min <= 0)) ? 0 : (ps0.min != null ? ps0.min : 0);
+        var iv1 = (pcm2.zeroLabel !== '' && (ps1.min == null || ps1.min <= 0)) ? 0 : (ps1.min != null ? ps1.min : 0);
+        pRows.push({ id: pid, v0: iv0, v1: iv1 });
+        pit2.v = plSerialize(pRows, pit2.valueSep);
+        sendSet(m, pit2, pit2.v);
+        var wrap2 = plW2.closest('.__mc-pl-wrap');
+        if (wrap2) wrap2.outerHTML = pairListHtml(m, pg2, pit2, pgi2, pii2);
+        else renderCfg();
+        toast('\u5df2\u6dfb\u52a0\uff1a' + m.name + ' \u00b7 ' + (pEntry ? pEntry.name : '#' + pid), pit2.b);
+        return;
+      }
+      var plD = t.closest('[data-act="pl-del"]');
+      if (plD) {
+        if (m.missing) return;
+        var dgi = +plD.getAttribute('data-g'), dii = +plD.getAttribute('data-i'), did = plD.getAttribute('data-id');
+        var dg = m.groups[dgi], dit = itemOf(m, dgi, dii);
+        if (!dg || !dit) return;
+        var dEntry = plEntryOf(dit, did);
+        dit.v = plSerialize(plParse(dit.v, dit.valueSep).filter(function (x) { return x.id !== did; }), dit.valueSep);
+        sendSet(m, dit, dit.v);
+        var wrap3 = plD.closest('.__mc-pl-wrap');
+        if (wrap3) wrap3.outerHTML = pairListHtml(m, dg, dit, dgi, dii);
+        else renderCfg();
+        toast('\u5df2\u5220\u9664\uff1a' + m.name + ' \u00b7 ' + (dEntry ? dEntry.name : '#' + did) + ' \u2192 \u6062\u590d\u539f\u751f', dit.b);
+        return;
+      }
       /* mcSpec 3：treeSelect 弹层交互 */
       var tsW = t.closest('.__mc-ts-dd');
       if (tsW) {
@@ -4057,9 +4656,73 @@
       }
     });
 
+    cfg.addEventListener('mousedown', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-act="stp-dec"],[data-act="stp-inc"]') : null;
+      if (!btn) return;
+      e.preventDefault();
+      stopStpHold();
+      var dir = btn.getAttribute('data-act') === 'stp-inc' ? 1 : -1;
+      var mult = e.shiftKey ? 5 : 1;
+      stepStepperEl(btn, dir, mult);
+      STP_HOLD.active = true;
+      STP_HOLD.win = (S.host && S.host.defaultView) || window;
+      STP_HOLD.upFn = function () { stopStpHold(); };
+      STP_HOLD.win.addEventListener('mouseup', STP_HOLD.upFn);
+      btn.addEventListener('mouseleave', stopStpHold, { once: true });
+      STP_HOLD.t1 = setTimeout(function () {
+        if (!STP_HOLD.active) return;
+        STP_HOLD.t2 = setInterval(function () {
+          if (!btn.isConnected) { stopStpHold(); return; }
+          stepStepperEl(btn, dir, mult);
+        }, 75);
+      }, 320);
+    });
+
+    cfg.addEventListener('keydown', function (e) {
+      var el = e.target;
+      if (!el || !el.classList || !el.classList.contains('__mc-stp-in')) return;
+      if (e.key === 'ArrowUp') { e.preventDefault(); stepStepperEl(el, 1, e.shiftKey ? 5 : 1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); stepStepperEl(el, -1, e.shiftKey ? 5 : 1); }
+    });
+
+    cfg.addEventListener('wheel', function (e) {
+      var el = e.target;
+      if (!el || !el.classList || !el.classList.contains('__mc-stp-in')) return;
+      if (!S.host || S.host.activeElement !== el) return;
+      e.preventDefault();
+      stepStepperEl(el, e.deltaY < 0 ? 1 : -1, e.shiftKey ? 5 : 1);
+    }, { passive: false });
+
+    cfg.addEventListener('focusout', function (e) {
+      var el = e.target;
+      if (!el || !el.classList || !el.classList.contains('__mc-stp-in')) return;
+      var raw = (el.value || '').trim();
+      var n = parseFloat(raw);
+      applyStepperChange(el, isNaN(n) ? 0 : n, false);
+      if (ST.cfgStale) setTimeout(flushCfgStale, 0);
+    });
+
     cfg.addEventListener('input', function (e) {
       var el = e.target;
       if (!el.getAttribute) return;
+      if (el.classList && el.classList.contains('__mc-stp-in')) {
+        var m0 = curMod(); if (!m0) return;
+        var sgi = +el.getAttribute('data-g'), sii = +el.getAttribute('data-i'), sax = +el.getAttribute('data-ax');
+        var sg = m0.groups[sgi], sit = itemOf(m0, sgi, sii);
+        if (!sg || !sit) return;
+        var sSpec;
+        if (el.getAttribute('data-kind') === 'pair') {
+          sSpec = pairAxisSpec(sit.axes && sit.axes[sax], pairColMeta(sg, false).axes[sax]);
+        } else {
+          var sEnt = plEntryOf(sit, el.getAttribute('data-id'));
+          sSpec = plAxisSpec(pairColMeta(sg, true).axes[sax], sit, (sEnt && sEnt.native && sEnt.native.length === 2) ? sEnt.native[sax] : null);
+        }
+        var cleaned = pairSanitizeInput(el.value, sSpec.t === 'float', sSpec.min == null || sSpec.min < 0);
+        if (cleaned !== el.value) el.value = cleaned;
+        if (cleaned === '' || cleaned === '-' || cleaned === '.' || cleaned === '-.') return;
+        applyStepperChange(el, cleaned, true);
+        return;
+      }
       /* T20 数值框仅数字清洗（data-num=int|float；type=text 无原生加减钮）：int 剥非数字，
        * float 容恰一个小数点。放在 data-act 判定之前——清单新增 ID 框（无 data-act）同受辖。 */
       var dnum = el.getAttribute('data-num');
@@ -4425,6 +5088,7 @@
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; ST.stKeep = Object.create(null); // 任务 16：错误视图随面板拆复位（重开经头部按钮重拉）
     ORD.src = null; // v2 任务 9：面板拆=拖拽会话终止（重开面板需重新 dragstart）
     if (el.isConnected && el.parentNode) el.parentNode.removeChild(el);
+    stopStpHold();
     /* 关闭即清节流句柄（评审备忘 3）：撤销未触发的 trailing 补发，面板关闭后不再发消息 */
     for (var id in TH) if (TH[id] && TH[id].timer != null) clearTimeout(TH[id].timer);
     TH = Object.create(null);
@@ -4471,6 +5135,7 @@
     ST.patchOpen = false; ST.scanWait = false; // v2 任务 12
     ST.errView = false; ST.errSel = null; ST.errOpen = {}; ST.stKeep = Object.create(null); // 任务 16
     ORD.src = null; // v2 任务 9
+    stopStpHold();
     for (var id in TH) if (TH[id] && TH[id].timer != null) clearTimeout(TH[id].timer);
     TH = Object.create(null);
     window.__mcOutbox.push({ type: 'MC_CLOSE', why: 'host-doc-gone' });

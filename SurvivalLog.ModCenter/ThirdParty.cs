@@ -49,7 +49,7 @@ internal static class ThirdParty
     // internal：EffectOf/Project 签名需要（对 ConfigBridge 暴露投影面）；嵌套类型保持 private
     internal sealed class McManifest
     {
-        internal string Id, Display, Summary;
+        internal string Id, Display, Summary, Notice;
         internal int Spec;   // 实际解析版本（日志口径；1/2/3）
         internal bool SoftDisable;
         internal bool Suite;                    // 顶层 suite:true（任务 4）或 mcSpec 3——名单不可用时套件页补偿分组判据（任务 9）
@@ -65,6 +65,8 @@ internal static class ThirdParty
     internal sealed class McGroup
     {
         internal string Title;
+        internal string Note, Badge;
+        internal PairColumnsInfo Columns;
         internal double? Order;
         internal List<McItem> Items = new();
     }
@@ -87,6 +89,13 @@ internal static class ThirdParty
         internal string EmptyLabel;    // mcSpec 3：treeSelect 空值占位文案
         internal string Sep;           // mcSpec 3：treeSelect 分隔符
         internal bool? Searchable;     // mcSpec 3：treeSelect 搜索框开关（null=true）
+        internal List<MetaPairAxis> Axes;    // mcSpec 3：pair 双轴定义
+        internal string NativeText;          // mcSpec 3：pair 原生胶囊文案
+        internal bool Highlight;             // mcSpec 3：pair 行高亮
+        internal List<PairEntryInfo> Entries; // mcSpec 3：pairList 候选目录
+        internal string Placeholder;         // mcSpec 3：pairList 下拉占位文案
+        internal string EmptyText;           // mcSpec 3：pairList 空态文案
+        internal string ValueSep;            // mcSpec 3：pairList 值分隔符
     }
 
     /// <summary>mcSpec 2 使用说明：intro 一句话（安装确认段取此行）+ 分段要点（详情页弹窗）。</summary>
@@ -379,6 +388,7 @@ internal static class ThirdParty
             Name = string.IsNullOrEmpty(man.Display) ? mm.Name : man.Display,
             En = string.IsNullOrEmpty(man.En) ? mm.En : man.En,
             Desc = string.IsNullOrEmpty(man.Summary) ? mm.Desc : man.Summary,
+            Notice = man.Notice,
             Trees = man.Trees,
         };
         if (man.Enabled != null && !man.Enabled.None)
@@ -390,6 +400,9 @@ internal static class ThirdParty
             p.Groups.Add(new MetaGroup
             {
                 Title = g.Title,
+                Note = g.Note,
+                Badge = g.Badge,
+                Columns = g.Columns,
                 Items = g.Items.OrderBy(x => x.Order ?? 0).Select(ToMetaItem).ToList(),
             });
         foreach (var l in man.Lists)
@@ -441,6 +454,13 @@ internal static class ThirdParty
         m.EmptyLabel = it.EmptyLabel;
         m.Sep = it.Sep;
         m.Searchable = it.Searchable ?? true;
+        m.Axes = it.Axes;
+        m.NativeText = it.NativeText;
+        m.Highlight = it.Highlight;
+        m.Entries = it.Entries;
+        m.Placeholder = it.Placeholder;
+        m.EmptyText = it.EmptyText;
+        m.ValueSep = it.ValueSep;
         return m;
     }
 
@@ -551,6 +571,7 @@ internal static class ThirdParty
                 else
                 {
                     man.Trees = TreeManifest.ParseTrees(root, guid, Log);
+                    man.Notice = PairManifest.ParseNotice(root);
                 }
             }
             if (!root.TryGetProperty("groups", out var gsEl) || gsEl.ValueKind != JsonValueKind.Array)
@@ -564,15 +585,18 @@ internal static class ThirdParty
                 var title = GetS(ge, "title");
                 if (string.IsNullOrEmpty(title)) { Log($"清单(tp) {guid} 组缺 title，跳过该组"); continue; }
                 var g = new McGroup { Title = title, Order = v3 ? (double?)null : GetN(ge, "order") };
+                if (v3) PairManifest.ParseGroupExtra(ge, g, guid, Log);
                 if (ge.TryGetProperty("items", out var itsEl) && itsEl.ValueKind == JsonValueKind.Array)
                     foreach (var ie in itsEl.EnumerateArray())
                     {
                         if (ie.ValueKind != JsonValueKind.Object) continue;
                         var key = GetS(ie, "key");
-                        if (string.IsNullOrEmpty(key)) { Log($"清单(tp) {guid} '{title}' 有项缺 key，跳过该项"); continue; }
+                        var rawType = v3 ? GetS(ie, "type") : null;
+                        var isPair = v3 && string.Equals(rawType, "pair", StringComparison.Ordinal);
+                        if (!isPair && string.IsNullOrEmpty(key)) { Log($"清单(tp) {guid} '{title}' 有项缺 key，跳过该项"); continue; }
                         var it = new McItem
                         {
-                            Key = key, Label = GetS(ie, "label"), Note = GetS(ie, "note"), Badge = GetS(ie, "badge"),
+                            Key = key ?? "", Label = GetS(ie, "label"), Note = GetS(ie, "note"), Badge = GetS(ie, "badge"),
                             Min = GetN(ie, "min"), Max = GetN(ie, "max"), Step = GetN(ie, "step"),
                             Order = v3 ? (double?)null : GetN(ie, "order"),
                         };
@@ -581,12 +605,24 @@ internal static class ThirdParty
                         {
                             // mcSpec 3 精简：顺序=数组顺序，entry 缺失即隐藏（无 def 兜底），无 opts/writeKeys/linkedSuffix
                             it.Def = null; it.Opts = null; it.WriteKeys = null; it.LinkedSuffix = null;
-                            TreeManifest.ParseItemTree(ie, it, guid, Log);
-                            if (it.Type == "actionOverride" || it.Type == "bagOverride")
+                            if (string.IsNullOrEmpty(it.Badge) && !string.IsNullOrEmpty(g.Badge)) it.Badge = g.Badge;
+                            if (isPair)
                             {
-                                // 清单编辑器宿主以条目表达：type 即原顶层 lists 的 kind；不进 groups
-                                man.Lists.Add(new McList { Kind = it.Type, Key = key, Label = it.Label, Badge = it.Badge, Note = it.Note });
-                                continue;
+                                if (!PairManifest.ParsePairItem(ie, it, guid, title, Log)) continue;
+                            }
+                            else if (string.Equals(it.Type, "pairList", StringComparison.Ordinal))
+                            {
+                                PairManifest.ParsePairListItem(ie, it, guid, Log);
+                            }
+                            else
+                            {
+                                TreeManifest.ParseItemTree(ie, it, guid, Log);
+                                if (it.Type == "actionOverride" || it.Type == "bagOverride")
+                                {
+                                    // 清单编辑器宿主以条目表达：type 即原顶层 lists 的 kind；不进 groups
+                                    man.Lists.Add(new McList { Kind = it.Type, Key = key, Label = it.Label, Badge = it.Badge, Note = it.Note });
+                                    continue;
+                                }
                             }
                         }
                         g.Items.Add(it);
@@ -761,7 +797,7 @@ internal static class ThirdParty
 
     /// <summary>徽标归一：指南 now/reload/cold（§六）→ 面板契约 now/reload/reboot（cold=重启后）；
     /// reboot 为套件清单的直接写法（同义）；缺省/未知 → cfg（诚实缺省，指南 §六）。</summary>
-    private static string NormBadge(string b)
+    internal static string NormBadge(string b)
     {
         if (string.IsNullOrEmpty(b)) return "cfg";
         return b.Trim().ToLowerInvariant() switch
@@ -786,7 +822,7 @@ internal static class ThirdParty
     }
 
     /// <summary>拆 "Section:Key"（首个冒号；无冒号=空节全串为键——容忍裸键写法）。</summary>
-    private static bool Split(string k, out string section, out string key)
+    internal static bool Split(string k, out string section, out string key)
     {
         section = ""; key = "";
         if (string.IsNullOrEmpty(k)) return false;

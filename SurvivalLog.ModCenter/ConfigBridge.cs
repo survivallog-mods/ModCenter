@@ -227,7 +227,7 @@ internal static class ConfigBridge
                 mm = ThirdParty.EffectOf(orig, cfg, plugMap, out man);
                 mi = new ModInfo
                 {
-                    Guid = mm.Guid, Name = mm.Name, En = mm.En, Desc = mm.Desc,
+                    Guid = mm.Guid, Name = mm.Name, En = mm.En, Desc = mm.Desc, Notice = mm.Notice,
                     Ver = PluginVerOf(plugMap, mm.Guid), // v2.0.6：详情页标题行版本（未安装 null）
                     // 插件不在链上（dll 级缺失/已卸载）视为未安装：面板呈现"未安装/去仓库安装"态，
                     // 详情控件不可写（必修 7；与"已停用"严格分流——停用有 cfg 可写，未安装没有）
@@ -241,10 +241,10 @@ internal static class ConfigBridge
                     mi.VerStage = verStage ?? RepoClient.StageRelease;
                 foreach (var mg in mm.Groups)
                 {
-                    var gi = new GroupInfo { Title = mg.Title };
+                    var gi = new GroupInfo { Title = mg.Title, Note = mg.Note, Badge = mg.Badge, Columns = mg.Columns };
                     foreach (var it in mg.Items)
                     {
-                        var ii = BuildItem(cfg, it, mm.Trees);
+                        var ii = BuildItem(cfg, mg, it, mm.Trees);
                         if (ii != null) gi.Items.Add(ii); // mcSpec 2：RequireEntry 项 entry 缺失 → 隐藏（spec §3 无兜底→隐藏）
                     }
                     mi.Groups.Add(gi);
@@ -357,23 +357,23 @@ internal static class ConfigBridge
             if (tp != null) return TrySetTp(tp, section, key, raw);
             Log("set 拒绝：未知插件 " + guidOrName); return false;
         }
-        var it = FindItem(mm, section, key);
-        if (it == null) { Log($"set 拒绝：{mm.En} 无登记项 {section}.{key}（只写元数据表声明过的键）"); return false; }
+        if (!FindWriteTarget(mm, section, key, out var it, out var targetSec, out var targetKeys, out var displayK))
+        { Log($"set 拒绝：{mm.En} 无登记项 {section}.{key}（只写元数据表声明过的键）"); return false; }
         var cfg = CfgOf(mm.Guid);
         if (cfg == null) { Log("set 拒绝：" + mm.En + " 不在链上"); return false; }
 
-        var first = Entry(cfg, it.Section, it.WKeys[0]);
-        if (first == null) { Log($"set 拒绝：{mm.En} {it.Section}.{it.WKeys[0]} entry 不存在（任务 8 待新增？）"); return false; }
+        var first = Entry(cfg, targetSec, targetKeys[0]);
+        if (first == null) { Log($"set 拒绝：{mm.En} {targetSec}.{targetKeys[0]} entry 不存在（任务 8 待新增？）"); return false; }
         if (!ConvertValue(raw, first.SettingType, out var val)) { Log($"set 拒绝：'{raw}' 无法转为 {first.SettingType.Name}"); return false; }
 
         MarkDirty(cfg); // 先关自动落盘再写（滑条连写防抖前提，DESIGN §4.3-2）
-        foreach (var wk in it.WKeys)
+        foreach (var wk in targetKeys)
         {
-            var e = Entry(cfg, it.Section, wk);
-            if (e == null) { Log($"set 中断：{it.Section}.{wk} entry 不存在"); return false; }
+            var e = Entry(cfg, targetSec, wk);
+            if (e == null) { Log($"set 中断：{targetSec}.{wk} entry 不存在"); return false; }
             e.BoxedValue = val; // 同值写被 BepInEx 短路（不发 SettingChanged，§4.3-1）
         }
-        Log($"set {mm.En} {it.K} = {raw}");
+        Log($"set {mm.En} {displayK} = {raw}");
         return true;
     }
 
@@ -452,8 +452,10 @@ internal static class ConfigBridge
 
     // ============ 快照细节 ============
 
-    private static ItemInfo BuildItem(ConfigFile cfg, MetaItem it, Dictionary<string, List<TreeNodeInfo>> modTrees = null)
+    private static ItemInfo BuildItem(ConfigFile cfg, MetaGroup mg, MetaItem it, Dictionary<string, List<TreeNodeInfo>> modTrees = null)
     {
+        if (string.Equals(it.Type, "pair", StringComparison.Ordinal))
+            return PairManifest.BuildPairItem(cfg, mg, it, Log);
         var e1 = cfg != null ? Entry(cfg, it.Section, it.WKeys[0]) : null;
         if (it.RequireEntry && e1 == null) return null; // mcSpec 2 清单项无 type+def 兜底：entry 缺失即隐藏（spec §3）
         var ii = new ItemInfo { K = it.K, L = it.Label, B = it.Badge };
@@ -479,6 +481,7 @@ internal static class ConfigBridge
         // 不常用柜子清单（2026-11-15）：Type=ucb 元数据直通面板（下拉行渲染），值照常走 V 整串读写
         if (string.Equals(it.Type, "ucb", StringComparison.Ordinal)) ii.T = "ucb";
         TreeManifest.ApplyTreeItem(ii, it, e1?.SettingType, modTrees, Log);
+        PairManifest.ApplyPairListItem(ii, it, e1?.SettingType, Log);
         ii.Note = it.Note ?? (it.Linked ? LinkedNote(cfg, it) : null);
         return ii;
     }
@@ -974,14 +977,40 @@ internal static class ConfigBridge
         return ThirdParty.EffectOf(mm, cfg, plugins, out _);
     }
 
-    private static MetaItem FindItem(MetaMod mm, string section, string key)
+    private static bool FindWriteTarget(MetaMod mm, string section, string key,
+        out MetaItem item, out string targetSec, out string[] targetKeys, out string displayK)
     {
+        item = null; targetSec = null; targetKeys = null; displayK = null;
+        if (mm == null) return false;
         foreach (var g in mm.Groups)
             foreach (var it in g.Items)
-                if (Match(it, section, key)) return it;
-        if (mm.OvrHost != null && Match(mm.OvrHost, section, key)) return mm.OvrHost;
-        if (mm.BagOvrHost != null && Match(mm.BagOvrHost, section, key)) return mm.BagOvrHost; // T20 个性化清单整串写（面板 key=完整展示键 "Global.BagOverrides"，命中 K 分支）
-        return null;
+            {
+                if (string.Equals(it.Type, "pair", StringComparison.Ordinal) && it.Axes != null)
+                {
+                    foreach (var a in it.Axes)
+                    {
+                        if (a == null || a.IsFixed) continue;
+                        if (string.Equals(a.K, key, StringComparison.OrdinalIgnoreCase)
+                            || (string.Equals(a.Section, section, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(a.Key, key, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            item = it; targetSec = a.Section; targetKeys = new[] { a.Key }; displayK = a.K;
+                            return true;
+                        }
+                    }
+                    continue;
+                }
+                if (Match(it, section, key))
+                {
+                    item = it; targetSec = it.Section; targetKeys = it.WKeys; displayK = it.K;
+                    return true;
+                }
+            }
+        if (mm.OvrHost != null && Match(mm.OvrHost, section, key))
+        { item = mm.OvrHost; targetSec = mm.OvrHost.Section; targetKeys = mm.OvrHost.WKeys; displayK = mm.OvrHost.K; return true; }
+        if (mm.BagOvrHost != null && Match(mm.BagOvrHost, section, key))
+        { item = mm.BagOvrHost; targetSec = mm.BagOvrHost.Section; targetKeys = mm.BagOvrHost.WKeys; displayK = mm.BagOvrHost.K; return true; }
+        return false;
     }
 
     private static bool Match(MetaItem it, string section, string key)
@@ -3218,12 +3247,12 @@ internal static class ConfigBridge
             return;
         }
         var mm = Resolve(guid);
-        var it = mm != null ? FindItem(mm, section, key) : null;
+        var hit = FindWriteTarget(mm, section, key, out var it, out _, out _, out var hitK);
         var ok = TrySet(guid, section, key, raw);
         // 任务 14：第三方无登记项——回执 k=展示键（面板 key 发整串 k 已含节前缀，勿重复拼接）、
         // 徽标一律 cfg；任务 15：Tier 1 清单项回执徽标取清单声明（归一面板词汇，缺省 cfg）
-        var k = it != null ? it.K : DisplayK(section, key);
-        var badge = it != null ? it.Badge : (ThirdParty.BadgeOf(guid, DisplayK(section, key)) ?? "cfg");
+        var k = hit ? hitK : DisplayK(section, key);
+        var badge = hit ? it.Badge : (ThirdParty.BadgeOf(guid, DisplayK(section, key)) ?? "cfg");
         if (ok)
         {
             // v2.2.0：reload/reboot 档参数写入进会话级待生效跟踪（now=立即生效不记；cfg=未知时机

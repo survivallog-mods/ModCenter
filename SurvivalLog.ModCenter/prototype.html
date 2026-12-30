@@ -410,6 +410,8 @@
 #__mc_overlay .__mc-vsel:hover{border-color:var(--mc-amber-bd);color:var(--mc-amber);}
 #__mc_overlay .__mc-hero-acts{display:flex;align-items:center;gap:8px;flex-shrink:0;}
 #__mc_overlay .__mc-mod-desc{font-size:13px;color:var(--mc-tx-2);line-height:1.68;}
+#__mc_overlay .__mc-hero-notice{padding:9px 12px;font-size:12px;line-height:1.6;}
+#__mc_overlay .__mc-hero-notice b{color:var(--mc-org);font-weight:600;}
 
 /* 状态/行动横幅（停用 / 双副本覆盖 / 待确认脚本 / 工坊同步中） */
 #__mc_overlay .__mc-banner{
@@ -436,7 +438,7 @@
 #__mc_overlay .__mc-card-hd{
   display:flex;align-items:center;gap:8px;
   padding:11px 16px;background:rgba(255,255,255,.02);
-  border-bottom:1px solid var(--mc-line);border-radius:11px 11px 0 0;
+  border-bottom:1px solid var(--mc-line);border-radius:11px 11px 0 0;flex-wrap:wrap;
 }
 #__mc_overlay .__mc-card-hd::before{
   content:"";width:3px;height:13px;border-radius:2px;background:var(--mc-amber);flex-shrink:0;
@@ -445,6 +447,14 @@
 #__mc_overlay .__mc-card-hd .__mc-hd-tag{
   margin-left:auto;font-size:11px;color:var(--mc-tx-3);
 }
+#__mc_overlay .__mc-card-hd .__mc-hd-meta{
+  margin-left:auto;display:inline-flex;align-items:center;gap:10px;
+  font-size:12px;color:var(--mc-tx-3);flex-wrap:wrap;
+}
+#__mc_overlay .__mc-card-hd .__mc-hd-badge{
+  display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;white-space:nowrap;
+}
+#__mc_overlay .__mc-card-hd .__mc-hd-badge svg{width:13px;height:13px;flex-shrink:0;}
 #__mc_overlay .__mc-card-bd{padding:4px 16px 8px;}
 
 /* 单项配置行 */
@@ -520,6 +530,54 @@
 #__mc_overlay .__mc-ts-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
 #__mc_overlay .__mc-ts-olb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
 #__mc_overlay .__mc-ts-empty{padding:16px 8px;text-align:center;font-size:12px;color:var(--mc-tx-3);}
+
+/* mcSpec 3：双参数步进表（pair / pairList，与 panel.js 同步） */
+#__mc_overlay .__mc-dim-head{display:grid;grid-template-columns:minmax(200px,1fr) 114px 14px 114px 86px;align-items:center;gap:8px;padding:7px 16px;font-size:12px;color:var(--mc-tx-3);border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.14);}
+#__mc_overlay .__mc-dim-head .__mc-dim-hc{text-align:center;}
+#__mc_overlay .__mc-dim-head .__mc-dim-hr{text-align:right;}
+#__mc_overlay .__mc-dim-row{display:grid;grid-template-columns:minmax(200px,1fr) 114px 14px 114px 86px;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.055);transition:background .12s;}
+#__mc_overlay .__mc-dim-head.__mc-dim-noeff,#__mc_overlay .__mc-dim-row.__mc-dim-noeff{grid-template-columns:minmax(200px,1fr) 114px 14px 114px;}
+#__mc_overlay .__mc-dim-row:last-child{border-bottom:0;}
+#__mc_overlay .__mc-dim-row:hover{background:rgba(255,255,255,.025);}
+#__mc_overlay .__mc-dim-row.__mc-dim-hi{background:rgba(232,163,61,.045);}
+#__mc_overlay .__mc-dim-info{min-width:0;padding-right:8px;}
+#__mc_overlay .__mc-dim-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+#__mc_overlay .__mc-dim-nm{font-size:13.5px;font-weight:500;color:var(--mc-tx-1);}
+#__mc_overlay .__mc-native-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);font-family:Consolas,monospace;font-size:11.5px;color:var(--mc-tx-3);white-space:nowrap;}
+#__mc_overlay .__mc-dim-note{font-size:12px;color:var(--mc-tx-2);margin-top:3px;line-height:1.45;}
+#__mc_overlay .__mc-dim-sep{text-align:center;font-size:12px;color:var(--mc-tx-3);}
+#__mc_overlay .__mc-stp{display:inline-flex;align-items:stretch;width:114px;height:30px;border-radius:8px;background:var(--mc-input);border:1px solid var(--mc-line-2);overflow:hidden;transition:border-color .14s,box-shadow .14s,background .14s;}
+#__mc_overlay .__mc-stp.__mc-stp-on{border-color:rgba(232,163,61,.45);background:rgba(232,163,61,.07);}
+#__mc_overlay .__mc-stp:focus-within{border-color:var(--mc-amber);box-shadow:0 0 0 2px rgba(232,163,61,.18);}
+#__mc_overlay .__mc-stp-tag{display:inline-flex;align-items:center;justify-content:center;width:22px;flex-shrink:0;font-size:11.5px;color:var(--mc-tx-3);background:rgba(255,255,255,.03);border-right:1px solid rgba(255,255,255,.07);}
+#__mc_overlay .__mc-stp.__mc-stp-on .__mc-stp-tag{color:var(--mc-amber);background:rgba(232,163,61,.09);border-right-color:rgba(232,163,61,.2);}
+#__mc_overlay .__mc-stp-btn{width:24px;flex-shrink:0;border:0;background:transparent;color:var(--mc-tx-3);font-size:14px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;}
+#__mc_overlay .__mc-stp-btn:hover{background:rgba(255,255,255,.07);color:var(--mc-tx-1);}
+#__mc_overlay .__mc-stp-in{flex:1;min-width:0;width:42px;border:0;background:transparent;color:var(--mc-tx-3);font-family:Consolas,monospace;font-size:12.5px;font-variant-numeric:tabular-nums;text-align:center;outline:none;padding:0 2px;user-select:text;}
+#__mc_overlay .__mc-stp.__mc-stp-on .__mc-stp-in,#__mc_overlay .__mc-stp.__mc-stp-plain .__mc-stp-in,#__mc_overlay .__mc-stp-in:focus{color:var(--mc-tx-1);font-weight:600;}
+#__mc_overlay .__mc-stp-lock{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:114px;height:30px;border-radius:8px;background:rgba(255,255,255,.025);border:1px dashed rgba(255,255,255,.12);color:var(--mc-tx-3);font-size:12px;}
+#__mc_overlay .__mc-stp-lock svg{width:12px;height:12px;flex-shrink:0;}
+#__mc_overlay .__mc-eff{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;}
+#__mc_overlay .__mc-eff-val{font-family:Consolas,monospace;font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap;color:var(--mc-tx-3);}
+#__mc_overlay .__mc-eff-val.__mc-eff-on{color:var(--mc-amber-hi);font-weight:600;}
+#__mc_overlay .__mc-icbtn{width:26px;height:26px;border-radius:6px;border:1px solid var(--mc-line);background:transparent;color:var(--mc-tx-3);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0;transition:all .14s;}
+#__mc_overlay .__mc-icbtn svg{width:13px;height:13px;}
+#__mc_overlay .__mc-icbtn:hover{border-color:var(--mc-amber-bd);color:var(--mc-amber);background:var(--mc-amber-bg);}
+#__mc_overlay .__mc-icbtn.__mc-icbtn-del:hover{border-color:var(--mc-red-bd);color:var(--mc-red);background:var(--mc-red-bg);}
+#__mc_overlay .__mc-pl-empty{padding:14px 16px;font-size:12px;color:var(--mc-tx-3);line-height:1.55;}
+#__mc_overlay .__mc-pl-foot{padding:11px 16px;border-top:1px solid var(--mc-line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}
+#__mc_overlay .__mc-pl-dd{position:relative;width:100%;max-width:300px;}
+#__mc_overlay .__mc-ovr-dd-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--mc-input);border:1px solid var(--mc-line-2);color:var(--mc-tx-1);border-radius:7px;padding:6px 10px;font-size:12.5px;cursor:pointer;font-family:inherit;text-align:left;}
+#__mc_overlay .__mc-ovr-dd-btn:hover{border-color:var(--mc-amber-bd);}
+#__mc_overlay .__mc-ovr-dd-btn.__mc-ovr-dd-ph{color:var(--mc-tx-3);}
+#__mc_overlay .__mc-ovr-dd-caret{color:var(--mc-tx-3);font-size:11px;flex-shrink:0;}
+#__mc_overlay .__mc-pl-pop{position:absolute;bottom:calc(100% + 4px);left:0;z-index:10;width:380px;max-width:min(380px,72vw);max-height:260px;overflow-y:auto;background:#141822;border:1px solid var(--mc-line-2);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.78);padding:5px;}
+#__mc_overlay .__mc-pl-pop[hidden]{display:none;}
+#__mc_overlay .__mc-pl-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:7px 10px;border:0;background:transparent;color:var(--mc-tx-1);font-size:12.5px;border-radius:6px;cursor:pointer;text-align:left;font-family:inherit;}
+#__mc_overlay .__mc-pl-opt:hover{background:var(--mc-amber-bg);color:var(--mc-amber-hi);}
+#__mc_overlay .__mc-pl-opt-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+#__mc_overlay .__mc-pl-opt-nv{font-family:Consolas,monospace;font-size:11px;color:var(--mc-tx-3);flex-shrink:0;}
+#__mc_overlay .__mc-pl-hint{font-size:12px;color:var(--mc-tx-3);}
 
 /* 生效时机胶囊（纯 SVG，无 Emoji） */
 #__mc_overlay .__mc-badge{
@@ -735,6 +793,7 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
   <button data-demo="sel-ws-uninst" class="hi">工坊·未安装</button>
   <button data-demo="sel-bep">BepInEx·配置页</button>
   <button data-demo="sel-ts" class="hi">BepInEx·层级多选</button>
+  <button data-demo="sel-pair" class="hi">BepInEx·双参数列</button>
   <span class="demo-sep"></span>
   <button data-demo="m-ws-inst" class="hi">弹窗·工坊安装风险</button>
   <button data-demo="m-ws-dedup" class="hi">弹窗·删本地切工坊</button>
@@ -839,7 +898,9 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
     sort: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
     grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    rotate: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
   };
   function svg(name) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
@@ -983,6 +1044,50 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
             { k: 'Scene.Trade', l: '无人机交易（空态示例）', t: 'treeSelect', v: '', b: 'now', treeRef: 'officialFurnitureTags', emptyLabel: '不筛选（显示全部柜子）' },
             { k: 'Scene.SingleDemo', l: '层级单选示例', t: 'treeSelect', v: '1012', b: 'now', treeRef: 'officialFurnitureTags', multi: false, emptyLabel: '未选择', note: 'multi: false 时切换为层级单选' }
           ]}
+        ]
+      },
+      {
+        guid: 'com.local.survivallog.storageexpandfree',
+        kind: 'bep', name: '扩容 B·自由尺寸', en: 'StorageExpandFree', author: 'Night',
+        ver: '1.0.0', remote: '1.0.0', verStage: 'release', enabled: true,
+        desc: '储物柜、冰箱、载具与角色背包的宽度、高度均可自由调节；不加格子滚动条，全部交给游戏自带缩放一眼看全。',
+        notice: '不限宽高、无滚动钳——设得太大时界面会被官方缩得很小或超出屏幕；改背包宽度会影响所有带背包的界面。已有 100 行高柜存档建议优先用「扩容 A·固定列宽」。',
+        ics: [],
+        groups: [
+          {
+            title: '常用容器尺寸', note: '0 = 恢复原生 · 上限 100 · 支持滚轮/键入', badge: 'now',
+            columns: { itemHeader: '容器与说明', resultHeader: '生效 / 重置', sep: '×', axes: [{ header: '宽（列）', tag: '宽', min: 0, max: 100, st: 1 }, { header: '高（行）', tag: '高', min: 0, max: 100, st: 1 }] },
+            items: [
+              { t: 'pair', l: '角色背包', b: 'now', nativeText: '原生 8×7 起', highlight: true, note: '全部可穿背包统一，改宽影响所有界面；天赋加行照常', axes: [{ k: 'Free.BackpackWidth', t: 'int', v: 12, native: 8 }, { k: 'Free.BackpackHeight', t: 'int', v: 10, native: 7 }] },
+              { t: 'pair', l: '小型置物架', b: 'now', axes: [{ k: 'Free.Width_110002', t: 'int', v: 14, native: 6 }, { k: 'Free.Height_110002', t: 'int', v: 10, native: 8 }] },
+              { t: 'pair', l: '中型置物架', b: 'now', note: '65 家具共用（含工具柜 70006 / 烧烤架等）', axes: [{ k: 'Free.Width_110001', t: 'int', v: 0, native: 8 }, { k: 'Free.Height_110001', t: 'int', v: 0, native: 10 }] },
+              { t: 'pair', l: '材料架', b: 'now', note: '材料种类行数（每种一行）；宽恒 20 不可改', axes: [{ fixed: 20, fixedText: '恒定 20' }, { k: 'Free.Height_110009', t: 'int', v: 20, native: 12 }] }
+            ]
+          },
+          {
+            title: '不常用柜子尺寸', note: '下拉添加 · 0 = 该维度原生 · 删行恢复原生', badge: 'now',
+            columns: { itemHeader: '柜子与说明', resultHeader: '生效 / 删除', sep: '×', axes: [{ header: '宽（列）', tag: '宽', min: 0, max: 100, st: 1 }, { header: '高（行）', tag: '高', min: 0, max: 100, st: 1 }] },
+            items: [
+              {
+                k: 'Free.UncommonSizes', l: '不常用柜子清单', t: 'pairList', v: '5010:12x8,1003:16x0', b: 'now',
+                placeholder: '选择不常用柜子添加…',
+                note: '支持 23 种不常用柜子（含工作台抽屉三档联动与 6 种带 ※ 箱子）',
+                entries: [
+                  { id: '5010', name: '工作台抽屉（三档联动）', native: [8, 5], note: '升级三档自动按 基准 / +1 / +2 联动' },
+                  { id: '1003', name: '橱柜 / 储物柜 / 保险箱 / 书架', native: [8, 10] },
+                  { id: '3001', name: '※箱子 / 货堆 / 饮料箱 / 军用托盘货箱（含野外）', native: [5, 3], note: '带 ※ 删行后重进存档还原原生' },
+                  { id: '1006', name: '抽屉柜', native: [6, 6] }
+                ]
+              }
+            ]
+          },
+          {
+            title: '负重', badge: 'reload',
+            items: [
+              { k: 'Burden.BackpackBurden', l: '背包负重（kg）', t: 'int', v: 0, min: 0, max: 1000, st: 1, b: 'reload', note: '0 = 官方原值；全部可穿背包统一，天赋加成照常叠加' },
+              { k: 'Burden.CabinetUnburden', l: '柜子负重解放', t: 'bool', v: true, b: 'reload', note: '开启后储物家具负重清零（负重条整行隐藏）；关闭恢复原值' }
+            ]
+          }
         ]
       },
       {
@@ -1627,6 +1732,7 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
       +   '<div class="__mc-hero-acts">' + topActs + '</div>'
       + '</div>'
       + '<div class="__mc-mod-desc">' + esc(m.desc) + '</div>'
+      + (m.notice ? '<div class="__mc-banner __mc-bn-org __mc-hero-notice"><span class="__mc-banner-ic">' + svg('warn') + '</span><div class="__mc-banner-bd"><b>使用提醒：</b>' + esc(m.notice) + '</div></div>' : '')
       + '</div>';
 
     /* 状态与防踩坑横幅 */
@@ -1662,10 +1768,70 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
     }
 
     /* 设置卡片 */
+    function protoPlParse(v) {
+      var out = [];
+      String(v || '').split(',').forEach(function (s) {
+        s = s.trim(); var ix = s.indexOf(':'); if (ix <= 0) return;
+        var id = s.slice(0, ix).trim(), ps = s.slice(ix + 1).split(/x/i);
+        if (ps.length === 2) out.push({ id: id, v0: parseInt(ps[0], 10) || 0, v1: parseInt(ps[1], 10) || 0 });
+      });
+      return out;
+    }
+    function protoStpHtml(v, tag, attrs, custom) {
+      return '<div class="__mc-stp' + (custom ? ' __mc-stp-on' : '') + '"><span class="__mc-stp-tag">' + esc(tag) + '</span>'
+        + '<button type="button" class="__mc-stp-btn" data-act="stp-dec"' + attrs + '>−</button>'
+        + '<input type="text" class="__mc-stp-in" value="' + v + '"' + attrs + '>'
+        + '<button type="button" class="__mc-stp-btn" data-act="stp-inc"' + attrs + '>+</button></div>';
+    }
     if (m.groups && m.groups.length) {
       m.groups.forEach(function (g, gi) {
-        h += '<div class="__mc-card"><div class="__mc-card-hd"><h3>' + esc(g.title) + '</h3>'
-          + (g.tag ? '<span class="__mc-hd-tag">' + esc(g.tag) + '</span>' : '') + '</div><div class="__mc-card-bd">';
+        var meta = '';
+        if (g.note) meta += '<span>' + esc(g.note) + '</span>';
+        else if (g.tag) meta += '<span>' + esc(g.tag) + '</span>';
+        if (g.badge) { var gbd = BADGE[g.badge] || BADGE.cfg; meta += '<span class="__mc-hd-badge ' + gbd.cls + '">' + svg(gbd.ic) + gbd.t + '</span>'; }
+        var isPairG = g.items.some(function (x) { return x.t === 'pair' || x.t === 'pairList'; });
+        h += '<div class="__mc-card"><div class="__mc-card-hd"><h3>' + esc(g.title) + '</h3>' + (meta ? '<span class="__mc-hd-meta">' + meta + '</span>' : '') + '</div>';
+        if (isPairG) {
+          var c = g.columns || { itemHeader: '项目', resultHeader: '生效 / 重置', sep: '×', axes: [{ header: '宽', tag: '宽' }, { header: '高', tag: '高' }] };
+          var plItem = g.items.find(function (x) { return x.t === 'pairList'; });
+          if (plItem) {
+            var plIdx = g.items.indexOf(plItem), rows = protoPlParse(plItem.v);
+            h += '<div class="__mc-dim-head"' + (rows.length ? '' : ' style="display:none"') + '><span>' + esc(c.itemHeader) + '</span><span class="__mc-dim-hc">' + esc(c.axes[0].header) + '</span><span></span><span class="__mc-dim-hc">' + esc(c.axes[1].header) + '</span><span class="__mc-dim-hr">' + esc(c.resultHeader) + '</span></div>';
+            if (!rows.length) h += '<div class="__mc-pl-empty">暂无自定义条目。</div>';
+            rows.forEach(function (r) {
+              var ent = (plItem.entries || []).find(function (e) { return e.id === r.id; }) || { name: '#' + r.id, native: [8, 6] };
+              var cust = r.v0 > 0 || r.v1 > 0;
+              var ew = r.v0 > 0 ? r.v0 : ent.native[0], eh = r.v1 > 0 ? r.v1 : ent.native[1];
+              var ba = ' data-kind="pl" data-g="' + gi + '" data-i="' + plIdx + '" data-id="' + esc(r.id) + '"';
+              h += '<div class="__mc-dim-row"><div class="__mc-dim-info"><div class="__mc-dim-top"><span class="__mc-dim-nm">' + esc(ent.name) + '</span><span class="__mc-native-pill">原生 ' + ent.native[0] + '×' + ent.native[1] + '</span></div>'
+                + (ent.note ? '<div class="__mc-dim-note">' + esc(ent.note) + '</div>' : '') + '</div>'
+                + protoStpHtml(r.v0, c.axes[0].tag, ba + ' data-ax="0"', r.v0 > 0) + '<span class="__mc-dim-sep">' + esc(c.sep) + '</span>'
+                + protoStpHtml(r.v1, c.axes[1].tag, ba + ' data-ax="1"', r.v1 > 0)
+                + '<div class="__mc-eff"><span class="__mc-eff-val' + (cust ? ' __mc-eff-on' : '') + '">' + (cust ? (ew + c.sep + eh) : '原生') + '</span>'
+                + '<button type="button" class="__mc-icbtn __mc-icbtn-del" data-act="pl-del" data-g="' + gi + '" data-i="' + plIdx + '" data-id="' + esc(r.id) + '">' + svg('x') + '</button></div></div>';
+            });
+            h += '<div class="__mc-pl-foot"><div class="__mc-pl-dd" data-g="' + gi + '" data-i="' + plIdx + '"><button type="button" class="__mc-ovr-dd-btn __mc-ovr-dd-ph" data-act="pl-dd-toggle">' + esc(plItem.placeholder || '选择添加…') + '<span class="__mc-ovr-dd-caret">▾</span></button><div class="__mc-pl-pop" hidden></div></div>'
+              + (plItem.note ? '<span class="__mc-pl-hint">' + esc(plItem.note) + '</span>' : '') + '</div>';
+          } else {
+            h += '<div class="__mc-dim-head"><span>' + esc(c.itemHeader) + '</span><span class="__mc-dim-hc">' + esc(c.axes[0].header) + '</span><span></span><span class="__mc-dim-hc">' + esc(c.axes[1].header) + '</span><span class="__mc-dim-hr">' + esc(c.resultHeader) + '</span></div>';
+            g.items.forEach(function (it, ii) {
+              var a0 = it.axes[0], a1 = it.axes[1];
+              var cust = (a0.fixed == null && a0.v > 0) || (a1.fixed == null && a1.v > 0);
+              var ew = a0.fixed != null ? a0.fixed : (a0.v > 0 ? a0.v : a0.native);
+              var eh = a1.fixed != null ? a1.fixed : (a1.v > 0 ? a1.v : a1.native);
+              var pill = it.nativeText || ('原生 ' + (a0.fixed != null ? a0.fixed : a0.native) + c.sep + (a1.fixed != null ? a1.fixed : a1.native));
+              var c0 = a0.fixed != null ? '<div class="__mc-stp-lock">' + svg('lock') + '<span>' + esc(a0.fixedText || ('恒定 ' + a0.fixed)) + '</span></div>' : protoStpHtml(a0.v, c.axes[0].tag, ' data-kind="pair" data-g="' + gi + '" data-i="' + ii + '" data-ax="0"', a0.v > 0);
+              var c1 = a1.fixed != null ? '<div class="__mc-stp-lock">' + svg('lock') + '<span>' + esc(a1.fixedText || ('恒定 ' + a1.fixed)) + '</span></div>' : protoStpHtml(a1.v, c.axes[1].tag, ' data-kind="pair" data-g="' + gi + '" data-i="' + ii + '" data-ax="1"', a1.v > 0);
+              h += '<div class="__mc-dim-row' + (it.highlight ? ' __mc-dim-hi' : '') + '"><div class="__mc-dim-info"><div class="__mc-dim-top"><span class="__mc-dim-nm">' + esc(it.l) + '</span><span class="__mc-native-pill">' + esc(pill) + '</span></div>'
+                + (it.note ? '<div class="__mc-dim-note">' + esc(it.note) + '</div>' : '') + '</div>' + c0 + '<span class="__mc-dim-sep">' + esc(c.sep) + '</span>' + c1
+                + '<div class="__mc-eff"><span class="__mc-eff-val' + (cust ? ' __mc-eff-on' : '') + '">' + (cust ? (ew + c.sep + eh) : '原生') + '</span>'
+                + (cust ? '<button type="button" class="__mc-icbtn" data-act="pair-reset" data-g="' + gi + '" data-i="' + ii + '">' + svg('rotate') + '</button>' : '') + '</div></div>';
+            });
+          }
+          h += '</div>';
+          return;
+        }
+        h += '<div class="__mc-card-bd">';
         g.items.forEach(function (it, ii) {
           var bd = BADGE[it.b] || BADGE.cfg;
           h += '<div class="__mc-item' + (m.missing ? ' __mc-missing' : '') + '">'
@@ -1674,7 +1840,7 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
             +   (it.note ? '<div class="__mc-note">' + esc(it.note) + '</div>' : '')
             + '</div>'
             + '<div class="__mc-ctl">' + ctlHtml(it, gi, ii) + '</div>'
-            + '<div class="__mc-badge ' + bd.cls + '">' + svg(bd.ic) + bd.t + '</div>'
+            + (g.badge && it.b === g.badge ? '' : '<div class="__mc-badge ' + bd.cls + '">' + svg(bd.ic) + bd.t + '</div>')
             + '</div>';
         });
         h += '</div></div>';
@@ -1796,8 +1962,52 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
 
   $('__mc_cfg').addEventListener('click', function (e) {
     if (!e.target.closest('.__mc-ts-dd')) tsCloseAll();
+    if (!e.target.closest('.__mc-pl-dd')) document.querySelectorAll('.__mc-pl-pop').forEach(function (p) { p.hidden = true; });
     var b = e.target.closest('[data-act]'); if (!b) return;
     var a = b.getAttribute('data-act'), m = findMod(ST.sel); if (!m) return;
+    if (a === 'stp-dec' || a === 'stp-inc') {
+      var dir = a === 'stp-inc' ? 1 : -1, gi = +b.getAttribute('data-g'), ii = +b.getAttribute('data-i'), ax = +b.getAttribute('data-ax'), it = m.groups[gi].items[ii];
+      if (b.getAttribute('data-kind') === 'pair') {
+        var axis = it.axes[ax];
+        axis.v = Math.max(0, Math.min(100, (axis.v === 0 && dir > 0) ? (axis.native + dir) : (axis.v + dir)));
+        renderCfg(); return;
+      }
+      var pid = b.getAttribute('data-id'), ent = (it.entries || []).find(function (x) { return x.id === pid; });
+      var list = String(it.v || '').split(',').filter(Boolean).map(function (s) { var p = s.split(':'), d = p[1].split(/x/i); return { id: p[0], v0: +d[0] || 0, v1: +d[1] || 0 }; });
+      var row = list.find(function (x) { return x.id === pid; });
+      if (row) {
+        var nv = ent ? ent.native[ax] : 8, cur = ax === 0 ? row.v0 : row.v1;
+        var next = Math.max(0, Math.min(100, (cur === 0 && dir > 0) ? (nv + dir) : (cur + dir)));
+        if (ax === 0) row.v0 = next; else row.v1 = next;
+        it.v = list.map(function (x) { return x.id + ':' + x.v0 + 'x' + x.v1; }).join(',');
+        renderCfg();
+      }
+      return;
+    }
+    if (a === 'pair-reset') {
+      var rIt = m.groups[+b.getAttribute('data-g')].items[+b.getAttribute('data-i')];
+      rIt.axes.forEach(function (x) { if (x.fixed == null) x.v = 0; });
+      renderCfg(); toast('已恢复原生：' + rIt.l, '立即生效'); return;
+    }
+    if (a === 'pl-del') {
+      var dIt = m.groups[+b.getAttribute('data-g')].items[+b.getAttribute('data-i')], did = b.getAttribute('data-id');
+      dIt.v = String(dIt.v || '').split(',').filter(function (s) { return s && s.split(':')[0] !== did; }).join(',');
+      renderCfg(); toast('已删除，恢复原生', '立即生效'); return;
+    }
+    if (a === 'pl-dd-toggle') {
+      var dd = b.closest('.__mc-pl-dd'), pop = dd.querySelector('.__mc-pl-pop');
+      var was = !pop.hidden; pop.hidden = true; if (was) return;
+      var pIt = m.groups[+dd.getAttribute('data-g')].items[+dd.getAttribute('data-i')];
+      var used = {}; String(pIt.v || '').split(',').forEach(function (s) { if (s) used[s.split(':')[0]] = true; });
+      var rem = (pIt.entries || []).filter(function (x) { return !used[x.id]; });
+      pop.innerHTML = rem.length ? rem.map(function (x) { return '<button type="button" class="__mc-pl-opt" data-act="pl-dd-opt" data-id="' + esc(x.id) + '"><span class="__mc-pl-opt-nm">' + esc(x.name) + '</span><span class="__mc-pl-opt-nv">原生 ' + x.native[0] + '×' + x.native[1] + '</span></button>'; }).join('') : '<div class="__mc-pl-empty">已全部添加</div>';
+      pop.hidden = false; return;
+    }
+    if (a === 'pl-dd-opt') {
+      var dd2 = b.closest('.__mc-pl-dd'), pIt2 = m.groups[+dd2.getAttribute('data-g')].items[+dd2.getAttribute('data-i')];
+      pIt2.v = (pIt2.v ? pIt2.v + ',' : '') + b.getAttribute('data-id') + ':0x0';
+      renderCfg(); toast('已添加', '立即生效'); return;
+    }
     var tsW = e.target.closest('.__mc-ts-dd');
     if (tsW) {
       var tsIt = m.groups[+tsW.getAttribute('data-g')].items[+tsW.getAttribute('data-i')];
@@ -1891,6 +2101,7 @@ html,body{background:#090b10;height:100%;overflow:hidden;}
     else if (d === 'sel-ws-uninst') { ST.sel = 'com.local.survivallog.overclock_hardcore'; renderAll(); }
     else if (d === 'sel-bep') { ST.sel = 'com.local.survivallog.backpackexpand'; renderAll(); }
     else if (d === 'sel-ts') { ST.sel = 'com.local.survivallog.cabinetbase'; renderAll(); }
+    else if (d === 'sel-pair') { ST.sel = 'com.local.survivallog.storageexpandfree'; renderAll(); }
     else if (d === 'm-ws-inst') { ST.sel = 'com.local.survivallog.overclock_hardcore'; renderAll(); openWsInstallModal(findMod(ST.sel)); }
     else if (d === 'm-ws-dedup') { ST.sel = 'com.local.survivallog.challenge_pact'; renderAll(); openWsDedupModal(findMod(ST.sel)); }
     else if (d === 'm-ws-script') { ST.sel = 'com.local.survivallog.lucky_slots'; renderAll(); openWsScriptModal(findMod(ST.sel)); }
