@@ -1,0 +1,30 @@
+{
+  "contractSpec": 1,
+  "verifiedGamekb": "",
+  "tables": [
+    { "table": "Config_Action", "cols": ["During"], "invariant": "配置桥自证读取动作原耗时" },
+    { "table": "Config_Bag", "cols": ["Size","Burden"], "invariant": "配置桥自证读取背包格数与负重" },
+    { "table": "Config_Furniture", "cols": ["ColdRate","BagId"], "invariant": "配置桥自证统计冰箱家具冷藏率" },
+    { "table": "Config_ProductionList", "cols": ["craft_level","show_level"], "keys": [325], "invariant": "配置桥自证读取花瓶配方 325 制作与显示等级" },
+    { "table": "Config_RobotAttribute", "cols": ["MoveSpeed","Comment"], "invariant": "反射桥探针读取机器人移速验证热重写" },
+    { "table": "Config_Talent", "cols": ["PlayerSelectId"], "invariant": "配置桥自证统计角色受限天赋行数" }
+  ],
+  "enums": [
+    { "type": "GameCore.HotUpdate.ModSource", "used": ["Local","Workshop","External"], "watchNew": true, "why": "按 Local > External > Workshop 优先级聚合官方工坊 Mod" },
+    { "type": "GameCore.HotUpdate.ModState", "used": ["Loaded","Disabled"], "watchNew": true, "why": "识别官方工坊 Mod 加载与禁用态" },
+    { "type": "GameCore.HotUpdate.ModScriptConsentStatus", "used": ["NeedsConsent"], "watchNew": true, "why": "检测含 Lua 脚本待安全确认的官方 Mod" }
+  ],
+  "webui": {
+    "pages": [
+      { "dir": "Root", "mode": "inject", "anchors": ["iframe-container","syncInteractiveRects","data-interactive"], "risk": "在 Root 注入 panel.js 与常驻 MutationObserver，并依赖 webui-core data-interactive 点击穿透上报" },
+      { "dir": "MainUI", "mode": "inject", "anchors": ["#app",".container",".menu",".menu-item",".bar",".menu-text"], "risk": "主菜单入口按钮追加至 .menu 尾部并复用 .menu-item/.bar/.menu-text 样式" },
+      { "dir": "OutSetting", "mode": "inject", "anchors": ["#app",".left-panel",".menu-list",".main-btn",".btn-restart",".btn-exit"], "cssRules": [".btn-restart + .btn-exit{margin-top}"], "risk": "ESC 暂停菜单入口必须插在 .btn-restart/.btn-exit 之前，禁止打断相邻兄弟沉底规则" }
+    ]
+  },
+  "chains": [
+    "ModCenterTicker -> WebBridge.GetWebView -> MenuEntryInjector(Root MutationObserver + iframe load) -> MainUI(.menu) & OutSetting(.menu-list)",
+    "panel.js __mcOutbox -> MenuEntryInjector.DrainOutbox(0.2s) -> ConfigBridge.Pump -> BasePlugin.Config / WorkshopBridge(ModRuntime/ModUserStateStore/ModSettingsStore/ModScriptConsent)",
+    "MC_OPEN/MC_CLOSE -> FocusTick.Tick -> WebUILayer.SetKeyboardEnabled + UnityEngine.Input.imeCompositionMode 交接与还原",
+    "CleanupRunner.Run(MCShell) -> BaseChainloader<BasePlugin>.ModifyLoadOrder Postfix + pending.json/DisabledTp 执行"
+  ]
+}
