@@ -31,10 +31,10 @@ internal static class WebBridge
         catch { return null; }
     }
 
-    /// <summary>执行 JS（无回调；注入与 C#→JS 推送共用的主通道——Root 上下文）。异常只 Warn 不中断轮询。</summary>
+    /// <summary>执行 JS（无回调；显式双参传 null 走 type 15，避免单参重载隐式创建 Task 回调走 type 16）。异常只 Warn 不中断轮询。</summary>
     internal static void Exec(Vuplex.WebView.IWebView web, string js)
     {
-        try { web.ExecuteJavaScript(js); }
+        try { web.ExecuteJavaScript(js, null); }
         catch (Exception e) { WarnOnce("exec", "ExecuteJavaScript 失败（WebView 重建中？）: " + e.Message); }
     }
 

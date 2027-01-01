@@ -98,9 +98,33 @@
   if (window.__McInstalled) return;
   window.__McInstalled = true;
 
-  /* ---- outbox：JS → C# 单向信箱（C# 每 2s __mcDrain 取走） ---- */
-  window.__mcOutbox = [];
-  window.__mcDrain = function () { return window.__mcOutbox.splice(0); };
+  /* ---- outbox：JS → C# 单向通道（优先经 vuplex.postMessage 主动直推，桥未就绪时缓冲兜底） ---- */
+  var _mcBuf = [];
+  function _mcFlush() {
+    if (!_mcBuf.length) return false;
+    if (!window.__MC_BRIDGE__ || !window.vuplex || !window.vuplex.postMessage) return false;
+    var batch = _mcBuf.splice(0);
+    try {
+      window.vuplex.postMessage('__MODCENTER__:' + JSON.stringify(batch));
+      return true;
+    } catch (e) {
+      _mcBuf = batch.concat(_mcBuf);
+      return false;
+    }
+  }
+  window.__mcFlush = _mcFlush;
+  window.__mcOutbox = {
+    push: function () {
+      for (var i = 0; i < arguments.length; i++) _mcBuf.push(arguments[i]);
+      _mcFlush();
+      return _mcBuf.length;
+    }
+  };
+  window.__mcDrain = function () { return _mcBuf.splice(0); };
+  window.addEventListener('vuplexready', function () {
+    _mcFlush();
+    if (window.__mcNotifyReady) window.__mcNotifyReady();
+  });
 
   var BADGE = {
     now:    { t: '\u7acb\u5373\u751f\u6548', ic: 'bolt',    cls: '__mc-b-now' },

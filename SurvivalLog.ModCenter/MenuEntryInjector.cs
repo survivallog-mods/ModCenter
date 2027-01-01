@@ -1,8 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace SurvivalLog.ModCenter;
 
@@ -27,10 +27,26 @@ namespace SurvivalLog.ModCenter;
 /// </summary>
 internal static class MenuEntryInjector
 {
+    private const float FullBootCooldownSec = 1.5f;
     private static readonly HashSet<string> Warned = new();
+    private static readonly ConcurrentQueue<string> _ctrlInbox = new();
+    private static IntPtr _lastWebPtr;
     private static string _panelJs;
+    private static string _fullBootJs;
     private static bool _readyLogged;
+    private static bool _injected;
+    private static volatile bool _reloadPending;
+    private static float _nextFullBootAt;
     private static int _updateCount;
+
+    internal static bool HasPendingReload => _reloadPending;
+
+    internal static void EnqueueControl(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        _ctrlInbox.Enqueue(msg);
+        if (msg == "reload") _reloadPending = true;
+    }
 
     internal static void SetUpdateCount(int count)
     {
@@ -47,15 +63,64 @@ internal static class MenuEntryInjector
     {
         try
         {
+            _reloadPending = false;
             if (!_readyLogged)
             {
                 _readyLogged = true;
-                ModCenterPlugin.Log("WebView 通道就绪，入口注入改事件驱动常驻（Observer+load 钩当场安装），2s 慢拍降级为守卫自愈");
+                ModCenterPlugin.Log("WebView 通道就绪，入口注入改事件驱动常驻（Observer+load 钩当场安装），2s 慢拍降级为轻量守卫自愈");
             }
+
+            if (ModCenterBridge.Installed)
+            {
+                IntPtr ptr = web.Pointer;
+                if (ptr != _lastWebPtr)
+                {
+                    _lastWebPtr = ptr;
+                    _injected = false;
+                    _nextFullBootAt = 0f;
+                    while (_ctrlInbox.TryDequeue(out _)) { }
+                }
+                while (_ctrlInbox.TryDequeue(out var ctrl))
+                {
+                    if (ctrl == "reload" || ctrl == "reinject") _injected = false;
+                    else if (ctrl == "ready") _injected = true;
+                }
+
+                if (_injected)
+                {
+                    // 常态仅发送 ~260B 轻量守卫，避免每 2s 重传与 V8 重解析 314KB panel.js
+                    WebBridge.Exec(web,
+                        "window.__MC_BRIDGE__=1;" +
+                        "if(!window.__McInstalled||!window.__mcObserver){" +
+                            "if(window.vuplex&&window.vuplex.postMessage)window.vuplex.postMessage('__MODCENTER__:reinject');" +
+                        "}else{" +
+                            "if(window.__mcSelfCheck&&!window.__mcSelfCheck()&&window.__mcHeal)window.__mcHeal();" +
+                            "if(window.__mcSetUpdCount&&window.__mcUpdCount!==" + _updateCount + ")window.__mcSetUpdCount(" + _updateCount + ");" +
+                            "if(window.__mcFlush)window.__mcFlush();" +
+                        "}");
+                    return;
+                }
+
+                float now = UnityEngine.Time.unscaledTime;
+                if (now < _nextFullBootAt) return;
+                _nextFullBootAt = now + FullBootCooldownSec;
+
+                if (_fullBootJs == null)
+                {
+                    _panelJs ??= ReadPanelJs();
+                    var body = string.IsNullOrEmpty(_panelJs) ? EntryJs : (_panelJs + "\n" + EntryJs);
+                    _fullBootJs = "window.__MC_BRIDGE__=1;" +
+                        "if(!(window.__mcObserver&&window.__McInstalled)){" + body + "}" +
+                        "if(window.__mcSelfCheck&&!window.__mcSelfCheck()&&window.__mcHeal)window.__mcHeal();" +
+                        "if(window.__mcNotifyReady)window.__mcNotifyReady();" +
+                        "if(window.__mcFlush)window.__mcFlush();";
+                }
+                var syncOnly = "if(window.__mcSetUpdCount&&window.__mcUpdCount!==" + _updateCount + ")window.__mcSetUpdCount(" + _updateCount + ");";
+                WebBridge.Exec(web, _fullBootJs + syncOnly);
+                return;
+            }
+
             _panelJs ??= ReadPanelJs();
-            // 实机 UI 三修·问题1：不再每拍全量重发注入脚本。守卫三分量任一失守（WebView 重建后
-            // 全 false；运行中入口被页面异常抹除则 __mcSelfCheck false）才重发完整引导——
-            // panel.js __McInstalled 与 EntryJs __mcObserver 双守卫保证重发本身幂等。
             var guard = "window.__mcObserver && window.__McInstalled && (!window.__mcSelfCheck || window.__mcSelfCheck())";
             var sync = "if(window.__mcSetUpdCount&&window.__mcUpdCount!==" + _updateCount + ")window.__mcSetUpdCount(" + _updateCount + ");";
             WebBridge.Exec(web, (string.IsNullOrEmpty(_panelJs)
@@ -79,10 +144,6 @@ internal static class MenuEntryInjector
             r =>
             {
                 if (string.IsNullOrEmpty(r) || r == "[]") return;
-                // MC_PREVIEW_SET 带玩家输入的秘钥：写日志前打码（秘钥只是门槛，但也没必要明文留在玩家的日志里）
-                var logged = r.Contains("MC_PREVIEW_SET")
-                    ? Regex.Replace(r, @"(""key""\s*:\s*)""(?:[^""\\]|\\.)*""", @"$1""***""") : r;
-                ModCenterPlugin.Log("面板消息: " + logged);
                 ConfigBridge.EnqueueOutboxJson(r);
             });
     }
@@ -279,6 +340,7 @@ internal static class MenuEntryInjector
       f.addEventListener('load', function () { install(); });
     }
   }
+  window.__mcHeal = function () { hookLoads(); install(); };
   install();
   hookLoads();
   /* 常驻 Observer：body 子树 childList（iframe 插入/移除、Vue 重挂容器全捕捉）→ 当场
@@ -288,6 +350,12 @@ internal static class MenuEntryInjector
     obs.observe(document.body, { childList: true, subtree: true });
     window.__mcObserver = obs;
   }
+  window.__mcNotifyReady = function () {
+    if (window.__MC_BRIDGE__ && window.__McInstalled && window.__mcObserver && window.vuplex && window.vuplex.postMessage) {
+      try { window.vuplex.postMessage('__MODCENTER__:ready'); } catch (e) {}
+    }
+  };
+  window.__mcNotifyReady();
   /* 守卫体检（C# 2s 慢拍用）：目标页锚点已挂而入口缺席 = 被页面异常抹除 → false，
    * C# 下一拍重发完整引导重装。页面还在加载（锚点未挂）不算失守（交给 load 钩）。 */
   window.__mcSelfCheck = function () {

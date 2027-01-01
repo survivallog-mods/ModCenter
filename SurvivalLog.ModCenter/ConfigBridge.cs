@@ -3046,7 +3046,14 @@ internal static class ConfigBridge
                     HandleRepoGet(false); // _repoRows==null 必然直落 StartRepoFetch；头 10s 内手动查过则走缓存分支不重复 fetch
                 }
             }
-            while (Inbox.TryDequeue(out var json)) HandleOutbox(json);
+            while (Inbox.TryDequeue(out var json))
+            {
+                if (string.IsNullOrEmpty(json) || json == "[]") continue;
+                var logged = json.Contains("MC_PREVIEW_SET")
+                    ? System.Text.RegularExpressions.Regex.Replace(json, @"(""key""\s*:\s*)""(?:[^""\\]|\\.)*""", @"$1""***""") : json;
+                ModCenterPlugin.Log("面板消息: " + logged);
+                HandleOutbox(json);
+            }
             // 任务 14：错误缓冲排空（主线程归属/去重/裁剪；隔离——ErrorLog 异常不炸桥泵）。
             // 入账 >0 → 面板开着也即时推快照（行内红标立刻出现，spec §11）；2s 节流挡错误风暴
             // 逐拍刷屏，窗内到账的记 _errRenderDue 到点补推——不影响周期推送/pending 节拍。

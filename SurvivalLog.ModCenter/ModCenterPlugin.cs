@@ -31,7 +31,7 @@ public sealed class ModCenterPlugin : BasePlugin
 {
     public const string Guid = "com.local.survivallog.modcenter";
     public const string Name = "ModCenter";
-    public const string Version = "2.7.3"; // 版本号 csproj 单源（<Version>），此处与 csproj 同步
+    public const string Version = "2.7.4"; // 版本号 csproj 单源（<Version>），此处与 csproj 同步
 
     public static ModCenterPlugin Instance { get; private set; }
 
@@ -143,6 +143,8 @@ public sealed class ModCenterPlugin : BasePlugin
                     new Action(ModCenterTicker.RunQuitHooks)));
         }
         catch (Exception e) { Log("warn quitting 事件订阅降级（OnApplicationQuit 消息单钩兜底）: " + e.Message); }
+
+        ModCenterBridge.Install();
 
         if (!ClassInjector.IsTypeRegisteredInIl2Cpp<ModCenterTicker>())
             ClassInjector.RegisterTypeInIl2Cpp<ModCenterTicker>();
@@ -297,26 +299,28 @@ internal sealed class ModCenterTicker : MonoBehaviour
             catch (Exception e) { ModCenterPlugin.Log("warn 键盘门巡检异常: " + e.Message); }
         }
 
-        // v2.5.0：面板 outbox 快拍轮询（0.2s）——面板发出的消息（改值、启停、切换 release/preview）不再等
-        // 2s 慢拍才被取走；WebView 未就绪（主菜单前/重建中）静默跳过。慢拍只剩注入守卫自愈。
-        _pollAcc += Time.unscaledDeltaTime;
-        if (_pollAcc >= 0.2f)
+        // 仅在主动通知桥安装失败时降级走 0.2s outbox 轮询；桥就绪后由 HandleMessageEmitted 当帧直达 Inbox。
+        if (!ModCenterBridge.Installed)
         {
-            _pollAcc = 0f;
-            try
+            _pollAcc += Time.unscaledDeltaTime;
+            if (_pollAcc >= 0.2f)
             {
-                var web = WebBridge.GetWebView();
-                if (web != null)
-                    MenuEntryInjector.DrainOutbox(web);
-            }
-            catch (Exception e)
-            {
-                ModCenterPlugin.Log("warn 面板消息轮询异常: " + e.Message);
+                _pollAcc = 0f;
+                try
+                {
+                    var web = WebBridge.GetWebView();
+                    if (web != null)
+                        MenuEntryInjector.DrainOutbox(web);
+                }
+                catch (Exception e)
+                {
+                    ModCenterPlugin.Log("warn 面板消息轮询异常: " + e.Message);
+                }
             }
         }
 
         _acc += Time.unscaledDeltaTime;
-        if (_acc < 2f) return;
+        if (_acc < 2f && !MenuEntryInjector.HasPendingReload) return;
         _acc = 0f;
 
         // 任务 5：注入巡检（入口+面板幂等自愈守卫）；WebView 未就绪（主菜单前/重建中）静默跳过本轮
