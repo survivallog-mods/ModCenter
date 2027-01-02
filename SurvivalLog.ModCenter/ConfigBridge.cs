@@ -480,6 +480,13 @@ internal static class ConfigBridge
         if (ii.T == "sel" && ii.Opts == null && e1 != null && e1.SettingType == typeof(string)) ii.T = "str";
         // 不常用柜子清单（2026-11-15）：Type=ucb 元数据直通面板（下拉行渲染），值照常走 V 整串读写
         if (string.Equals(it.Type, "ucb", StringComparison.Ordinal)) ii.T = "ucb";
+        if (string.Equals(it.Type, "hotkey", StringComparison.Ordinal) && (e1 == null || e1.SettingType == typeof(string)))
+        {
+            ii.T = "hotkey";
+            ii.AllowMouse = it.AllowMouse;
+            ii.AllowCombo = it.AllowCombo;
+            ii.ConflictKeys = it.ConflictKeys;
+        }
         TreeManifest.ApplyTreeItem(ii, it, e1?.SettingType, modTrees, Log);
         PairManifest.ApplyPairListItem(ii, it, e1?.SettingType, Log);
         ii.Note = it.Note ?? (it.Linked ? LinkedNote(cfg, it) : null);
@@ -3140,9 +3147,20 @@ internal static class ConfigBridge
                             PushRepoData();
                             // 任务 4：v1"上次停用未完成"残留 toast 已删——改名执行迁启动清理器，无残留概念
                             break;
-                        case "MC_CLOSE": // 面板关闭：键盘门双还原（任务 8）+ 立即落盘全部脏 cfg（防抖收口）
+                        case "MC_CLOSE": // 面板关闭：停止快捷键录制 + 键盘门双还原（任务 8）+ 立即落盘全部脏 cfg（防抖收口）
+                            HotkeyCapture.Stop(deferEscRelease: false);
                             FocusTick.NotifyClose();
                             FlushDirty();
+                            break;
+                        case "MC_HK_START":
+                            HotkeyCapture.Start(
+                                GetStr(el, "token"),
+                                !el.TryGetProperty("allowMouse", out var hkm) || hkm.ValueKind != JsonValueKind.False,
+                                !el.TryGetProperty("allowCombo", out var hkc) || hkc.ValueKind != JsonValueKind.False,
+                                GetStrArr(el, "conflictKeys"));
+                            break;
+                        case "MC_HK_STOP":
+                            HotkeyCapture.Stop(deferEscRelease: false);
                             break;
                         case "MC_SET":
                             HandleSet(GetStr(el, "guid"), GetStr(el, "section"), GetStr(el, "key"), el);
@@ -3354,6 +3372,18 @@ internal static class ConfigBridge
     private static void PushRender(string snapshotJson) => PushJs("window.__mcRender&&window.__mcRender(" + snapshotJson + ")");
 
     private static void PushEvent(string eventJson) => PushJs("window.__mcEvent&&window.__mcEvent(" + eventJson + ")");
+
+    internal static void PushHotkeyEvent(string type, string token, string payload)
+    {
+        var sb = new StringBuilder(128);
+        sb.Append("{\"type\":").Append(JsonW.Str(type))
+          .Append(",\"token\":").Append(JsonW.Str(token ?? ""));
+        if (type == "MC_HK_CAPTURED") sb.Append(",\"value\":").Append(JsonW.Str(payload ?? "None"));
+        else if (type == "MC_HK_PREVIEW") sb.Append(",\"label\":").Append(JsonW.Str(payload ?? ""));
+        else if (type == "MC_HK_REJECT") sb.Append(",\"reason\":").Append(JsonW.Str(payload ?? ""));
+        sb.Append('}');
+        PushEvent(sb.ToString());
+    }
 
     /// <summary>MC_TOAST（v4：badge=now|reboot|reload|info|err，面板按档配色/停留；small 给定
     /// 则作 toast 第二行，缺省用 badge 默认文案）。文案原则：大白话——做了什么+什么时候见效，

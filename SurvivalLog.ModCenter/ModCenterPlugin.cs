@@ -31,7 +31,7 @@ public sealed class ModCenterPlugin : BasePlugin
 {
     public const string Guid = "com.local.survivallog.modcenter";
     public const string Name = "ModCenter";
-    public const string Version = "2.7.4"; // 版本号 csproj 单源（<Version>），此处与 csproj 同步
+    public const string Version = "2.7.5"; // 版本号 csproj 单源（<Version>），此处与 csproj 同步
 
     public static ModCenterPlugin Instance { get; private set; }
 
@@ -251,6 +251,7 @@ internal sealed class ModCenterTicker : MonoBehaviour
     {
         if (_quitDone) return;
         _quitDone = true;
+        try { HotkeyCapture.Stop(deferEscRelease: false); } catch { }
         try { ConfigBridge.FlushDirty(); } catch (Exception e) { ModCenterPlugin.Log("warn quit 落盘异常: " + e.Message); }
     }
 
@@ -288,6 +289,7 @@ internal sealed class ModCenterTicker : MonoBehaviour
 
         // 任务 6：配置桥泵（面板消息分发 + Save 防抖计时）——每帧、主线程（cfg 读写线程纪律，DESIGN §4.2）
         ConfigBridge.Pump(Time.unscaledDeltaTime);
+        HotkeyCapture.Tick();
 
         // 任务 8：键盘门巡检（PlanPick FocusTick 同款 0.3s 快通道；MC_OPEN/MC_CLOSE 消息沿
         // 由 Pump 置位，本口只做沿触发交接/还原——SetKeyboardEnabled + IME，异常只 Warn）

@@ -80,6 +80,9 @@ internal sealed class MetaItem
     public string Placeholder;             // mcSpec 3：pairList 下拉占位文案
     public string EmptyText;               // mcSpec 3：pairList 空态文案
     public string ValueSep;                // mcSpec 3：pairList cfg 值分隔符（默认 "x"）
+    public bool? AllowMouse;               // mcSpec 3：hotkey 是否允许鼠标中键/侧键（null=true）
+    public bool? AllowCombo;               // mcSpec 3：hotkey 是否允许修饰组合键（null=true）
+    public List<string> ConflictKeys;      // mcSpec 3：hotkey 冲突主键名单（命中即拒录提示重录）
 
     public bool Linked => WriteKeys != null && WriteKeys.Length > 1;
 

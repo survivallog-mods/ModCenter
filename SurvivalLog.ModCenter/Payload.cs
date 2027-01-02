@@ -368,6 +368,9 @@ public sealed class ItemInfo
     public string Placeholder;      // mcSpec 3：pairList 下拉占位文案
     public string EmptyText;        // mcSpec 3：pairList 空态文案
     public string ValueSep;         // mcSpec 3：pairList cfg 值分隔符（仅 != "x" 输出）
+    public bool? AllowMouse;        // mcSpec 3：hotkey 允许鼠标中键/侧键（仅 false 输出，省略=true）
+    public bool? AllowCombo;        // mcSpec 3：hotkey 允许修饰组合键（仅 false 输出，省略=true）
+    public List<string> ConflictKeys; // mcSpec 3：hotkey 冲突主键名单（空不输出）
 
     /// <summary>ucb 柜子白名单行（mcSpec 2，spec 2026-11-15 §1）：id=BagId、name=显示名、native=原生行数。</summary>
     public sealed class CabInfo
@@ -443,6 +446,18 @@ public sealed class ItemInfo
         if (!string.IsNullOrEmpty(Placeholder)) sb.Append(",\"placeholder\":").Append(JsonW.Str(Placeholder));
         if (!string.IsNullOrEmpty(EmptyText)) sb.Append(",\"emptyText\":").Append(JsonW.Str(EmptyText));
         if (!string.IsNullOrEmpty(ValueSep) && ValueSep != "x") sb.Append(",\"valueSep\":").Append(JsonW.Str(ValueSep));
+        if (AllowMouse == false) sb.Append(",\"allowMouse\":false");
+        if (AllowCombo == false) sb.Append(",\"allowCombo\":false");
+        if (ConflictKeys != null && ConflictKeys.Count > 0)
+        {
+            sb.Append(",\"conflictKeys\":[");
+            for (var i = 0; i < ConflictKeys.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append(JsonW.Str(ConflictKeys[i]));
+            }
+            sb.Append(']');
+        }
         sb.Append('}');
     }
 

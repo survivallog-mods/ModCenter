@@ -96,6 +96,9 @@ internal static class ThirdParty
         internal string Placeholder;         // mcSpec 3：pairList 下拉占位文案
         internal string EmptyText;           // mcSpec 3：pairList 空态文案
         internal string ValueSep;            // mcSpec 3：pairList 值分隔符
+        internal bool? AllowMouse;           // mcSpec 3：hotkey 允许鼠标中键/侧键（null=true）
+        internal bool? AllowCombo;           // mcSpec 3：hotkey 允许组合键（null=true）
+        internal List<string> ConflictKeys;  // mcSpec 3：hotkey 冲突主键名单
     }
 
     /// <summary>mcSpec 2 使用说明：intro 一句话（安装确认段取此行）+ 分段要点（详情页弹窗）。</summary>
@@ -461,6 +464,9 @@ internal static class ThirdParty
         m.Placeholder = it.Placeholder;
         m.EmptyText = it.EmptyText;
         m.ValueSep = it.ValueSep;
+        m.AllowMouse = it.AllowMouse;
+        m.AllowCombo = it.AllowCombo;
+        m.ConflictKeys = it.ConflictKeys;
         return m;
     }
 
@@ -735,6 +741,18 @@ internal static class ThirdParty
                 it.Cabs ??= new List<McCab>();
                 it.Cabs.Add(new McCab { Id = (long)id.Value, Name = nm, Native = GetN(c, "native") ?? 0 });
             }
+        }
+        if (ie.TryGetProperty("allowMouse", out var ame) && (ame.ValueKind == JsonValueKind.True || ame.ValueKind == JsonValueKind.False))
+            it.AllowMouse = ame.GetBoolean();
+        if (ie.TryGetProperty("allowCombo", out var ace) && (ace.ValueKind == JsonValueKind.True || ace.ValueKind == JsonValueKind.False))
+            it.AllowCombo = ace.GetBoolean();
+        if (ie.TryGetProperty("conflictKeys", out var cke) && cke.ValueKind == JsonValueKind.Array)
+        {
+            var list = new List<string>();
+            foreach (var k in cke.EnumerateArray())
+                if (k.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(k.GetString()))
+                    list.Add(k.GetString().Trim());
+            if (list.Count > 0) it.ConflictKeys = list;
         }
     }
 

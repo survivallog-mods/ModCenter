@@ -9,6 +9,9 @@
     { "table": "Config_RobotAttribute", "cols": ["MoveSpeed","Comment"], "invariant": "反射桥探针读取机器人移速验证热重写" },
     { "table": "Config_Talent", "cols": ["PlayerSelectId"], "invariant": "配置桥自证统计角色受限天赋行数" }
   ],
+  "events": [
+    { "kind": "notify", "name": "EnumNotify_HotKey.HotKey_SetEscBlock", "value": 23006, "why": "通用快捷键录制控件采集期间屏蔽 ESC 关闭暂停菜单，退出后延迟释放" }
+  ],
   "enums": [
     { "type": "GameCore.HotUpdate.ModSource", "used": ["Local","Workshop","External"], "watchNew": true, "why": "按 Local > External > Workshop 优先级聚合官方工坊 Mod" },
     { "type": "GameCore.HotUpdate.ModState", "used": ["Loaded","Disabled"], "watchNew": true, "why": "识别官方工坊 Mod 加载与禁用态" },

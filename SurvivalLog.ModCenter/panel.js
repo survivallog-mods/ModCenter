@@ -632,7 +632,22 @@
     + '#__mc_overlay .__mc-pl-opt:hover{background:var(--mc-amber-bg);color:var(--mc-amber-hi);}'
     + '#__mc_overlay .__mc-pl-opt-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}'
     + '#__mc_overlay .__mc-pl-opt-nv{font-family:Consolas,monospace;font-size:11px;color:var(--mc-tx-3);flex-shrink:0;}'
-    + '#__mc_overlay .__mc-pl-hint{font-size:12px;color:var(--mc-tx-3);}';
+    + '#__mc_overlay .__mc-pl-hint{font-size:12px;color:var(--mc-tx-3);}'
+    + '#__mc_overlay .__mc-hk-wrap{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;}'
+    + '#__mc_overlay .__mc-hk-btn{min-width:118px;max-width:210px;height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--mc-line-2);background:var(--mc-input);color:var(--mc-tx-1);font-family:Consolas,"Microsoft YaHei",monospace;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:border-color .15s,background .15s,color .15s,box-shadow .15s;}'
+    + '#__mc_overlay .__mc-hk-btn:hover{border-color:var(--mc-amber-bd);color:var(--mc-amber-hi);background:var(--mc-amber-bg);}'
+    + '#__mc_overlay .__mc-hk-btn.__mc-hk-empty{color:var(--mc-tx-3);font-weight:500;}'
+    + '#__mc_overlay .__mc-hk-clr{width:28px;height:30px;flex-shrink:0;border-radius:8px;border:1px solid var(--mc-line-2);background:transparent;color:var(--mc-tx-3);font-size:14px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:border-color .15s,color .15s,background .15s;}'
+    + '#__mc_overlay .__mc-hk-clr:hover{border-color:var(--mc-red-bd);color:var(--mc-red);background:var(--mc-red-bg);}'
+    + '#__mc_overlay .__mc-hk-mask{position:fixed;inset:0;z-index:2147483000;background:rgba(8,10,16,.66);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;}'
+    + '#__mc_overlay .__mc-hk-card{width:min(380px,92vw);background:#171b24;border:1px solid var(--mc-amber-bd);border-radius:12px;padding:18px 20px 16px;box-shadow:0 20px 56px rgba(0,0,0,.78);text-align:center;color:var(--mc-tx-1);}'
+    + '#__mc_overlay .__mc-hk-title{font-size:14px;font-weight:600;color:var(--mc-tx-1);margin-bottom:6px;}'
+    + '#__mc_overlay .__mc-hk-sub{font-size:12px;color:var(--mc-tx-3);line-height:1.5;margin-bottom:14px;}'
+    + '#__mc_overlay .__mc-hk-keys{min-height:42px;padding:8px 14px;border-radius:9px;border:1px dashed var(--mc-amber-bd);background:var(--mc-amber-bg);color:var(--mc-amber-hi);font-family:Consolas,"Microsoft YaHei",monospace;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-bottom:10px;letter-spacing:.4px;}'
+    + '#__mc_overlay .__mc-hk-err{min-height:18px;font-size:12px;color:#ff8a80;line-height:1.45;margin-bottom:12px;}'
+    + '#__mc_overlay .__mc-hk-foot{display:flex;justify-content:center;gap:10px;}'
+    + '#__mc_overlay .__mc-hk-cancel{height:32px;padding:0 16px;border-radius:8px;border:1px solid var(--mc-line-2);background:var(--mc-input);color:var(--mc-tx-1);font-size:12.5px;cursor:pointer;font-family:inherit;}'
+    + '#__mc_overlay .__mc-hk-cancel:hover{border-color:var(--mc-amber-bd);color:var(--mc-amber-hi);}';
 
   function ensureStyle(doc) {
     if (doc.getElementById('__mc_panel_style')) return;
@@ -1436,6 +1451,9 @@
     if (it.t === 'treeSelect') {
       return tsCtlHtml(curMod(), it, gi, ii);
     }
+    if (it.t === 'hotkey') {
+      return hkCtlHtml(it, gi, ii);
+    }
     var step = (it.st != null) ? it.st : 0.1;
     var hasMin = typeof it.min === 'number', hasMax = typeof it.max === 'number';
     var num = '<input type="text" class="__mc-numbox" inputmode="numeric"'
@@ -1445,6 +1463,134 @@
     if (!hasMin || !hasMax) return num;
     return '<input type="range" style="--pct:' + sliderPct(it.v, it.min, it.max) + '%" min="' + it.min + '" max="' + it.max + '" step="' + step + '" value="' + fmt(it.v)
       + '" data-act="set" data-g="' + gi + '" data-i="' + ii + '">' + num;
+  }
+
+  function hkDisplayPart(p) {
+    if (!p) return '';
+    if (/^Alpha[0-9]$/.test(p)) return p.slice(5);
+    if (/^Keypad[0-9]$/.test(p)) return '\u5c0f\u952e\u76d8 ' + p.slice(6);
+    var map = {
+      Mouse2: '\u9f20\u6807\u4e2d\u952e', Mouse3: '\u9f20\u6807\u4fa7\u952e1', Mouse4: '\u9f20\u6807\u4fa7\u952e2',
+      BackQuote: '~', Minus: '-', Equals: '=', LeftBracket: '[', RightBracket: ']',
+      Semicolon: ';', Quote: '\'', Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
+      Space: '\u7a7a\u683c', UpArrow: '\u2191', DownArrow: '\u2193', LeftArrow: '\u2190', RightArrow: '\u2192'
+    };
+    return map[p] || p;
+  }
+  function hkFormatLabel(val) {
+    var s = String(val == null ? '' : val).trim();
+    if (!s || s.toLowerCase() === 'none') return '\u672a\u8bbe\u7f6e';
+    return s.split('+').map(function (p) { return hkDisplayPart(p.trim()); }).filter(Boolean).join(' + ');
+  }
+  function hkCtlHtml(it, gi, ii) {
+    var raw = String(it.v == null ? 'None' : it.v).trim();
+    var isEmpty = !raw || raw.toLowerCase() === 'none';
+    var lbl = hkFormatLabel(raw);
+    return '<div class="__mc-hk-wrap">'
+      + '<button type="button" class="__mc-hk-btn' + (isEmpty ? ' __mc-hk-empty' : '') + '" data-act="hk-start" data-g="' + gi + '" data-i="' + ii + '"'
+      + ' title="\u70b9\u51fb\u5f55\u5165\u5feb\u6377\u952e\uff08\u652f\u6301\u7ec4\u5408\u952e\u4e0e\u9f20\u6807\u4e2d\u952e/\u4fa7\u952e\uff09">'
+      + esc(lbl) + '</button>'
+      + (isEmpty ? '' : '<button type="button" class="__mc-hk-clr" data-act="hk-clear" data-g="' + gi + '" data-i="' + ii + '" title="\u6e05\u7a7a\u5feb\u6377\u952e" aria-label="\u6e05\u7a7a\u5feb\u6377\u952e">\u00d7</button>')
+      + '</div>';
+  }
+  var HK = { active: false, seq: 0, token: '', guid: '', gi: -1, ii: -1, mask: null, keysEl: null, errEl: null };
+  function stopHotkeyCapture(notifyCSharp) {
+    if (!HK.active && !HK.mask) return;
+    var tok = HK.token;
+    HK.active = false; HK.token = ''; HK.guid = ''; HK.gi = -1; HK.ii = -1;
+    HK.keysEl = null; HK.errEl = null;
+    if (HK.mask && HK.mask.parentNode) HK.mask.parentNode.removeChild(HK.mask);
+    HK.mask = null;
+    if (notifyCSharp) window.__mcOutbox.push({ type: 'MC_HK_STOP', token: tok });
+  }
+  function startHotkeyCapture(m, it, gi, ii) {
+    if (!S.root || !S.host || !m || !it) return;
+    stopHotkeyCapture(true);
+    try { if (S.host.activeElement && S.host.activeElement.blur) S.host.activeElement.blur(); } catch (e) { }
+    var tok = 'hk_' + (++HK.seq);
+    HK.active = true; HK.token = tok; HK.guid = m.guid; HK.gi = gi; HK.ii = ii;
+
+    var allowMouse = it.allowMouse !== false;
+    var allowCombo = it.allowCombo !== false;
+    var subText = allowCombo
+      ? (allowMouse
+        ? '\u8bf7\u76f4\u63a5\u6309\u4e0b\u952e\u76d8\u952e\u3001Ctrl/Alt/Shift \u7ec4\u5408\u952e\u6216\u9f20\u6807\u4e2d\u952e/\u4fa7\u952e\uff08\u6309 Esc \u53d6\u6d88\uff09'
+        : '\u8bf7\u76f4\u63a5\u6309\u4e0b\u952e\u76d8\u952e\u6216 Ctrl/Alt/Shift \u7ec4\u5408\u952e\uff08\u6309 Esc \u53d6\u6d88\uff09')
+      : (allowMouse
+        ? '\u8bf7\u76f4\u63a5\u6309\u4e0b\u5355\u952e\u6216\u9f20\u6807\u4e2d\u952e/\u4fa7\u952e\uff08\u6309 Esc \u53d6\u6d88\uff09'
+        : '\u8bf7\u76f4\u63a5\u6309\u4e0b\u5355\u4e2a\u952e\u76d8\u952e\uff08\u6309 Esc \u53d6\u6d88\uff09');
+
+    var mask = S.host.createElement('div');
+    mask.className = '__mc-hk-mask unity-interactive';
+    mask.setAttribute('data-interactive', '1');
+    mask.setAttribute('role', 'dialog');
+    mask.setAttribute('aria-modal', 'true');
+    mask.innerHTML = '<div class="__mc-hk-card unity-interactive" data-interactive="1">'
+      + '<div class="__mc-hk-title">\u5f55\u5165\u5feb\u6377\u952e\uff1a' + esc(it.l) + '</div>'
+      + '<div class="__mc-hk-sub">' + esc(subText) + '</div>'
+      + '<div class="__mc-hk-keys">\u7b49\u5f85\u6309\u952e\u2026</div>'
+      + '<div class="__mc-hk-err"></div>'
+      + '<div class="__mc-hk-foot"><button type="button" class="__mc-hk-cancel">\u53d6\u6d88\u5f55\u5236 (Esc)</button></div>'
+      + '</div>';
+
+    var cancelBtn = mask.querySelector('.__mc-hk-cancel');
+    HK.keysEl = mask.querySelector('.__mc-hk-keys');
+    HK.errEl = mask.querySelector('.__mc-hk-err');
+    HK.mask = mask;
+
+    var swallow = function (ev) {
+      if (cancelBtn && (ev.target === cancelBtn || cancelBtn.contains(ev.target))) {
+        if (ev.type === 'mousedown') {
+          ev.preventDefault(); ev.stopPropagation();
+          stopHotkeyCapture(true);
+        }
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu', 'wheel', 'keydown', 'keyup'].forEach(function (tp) {
+      mask.addEventListener(tp, swallow, true);
+    });
+    S.root.appendChild(mask);
+
+    window.__mcOutbox.push({
+      type: 'MC_HK_START',
+      token: tok,
+      allowMouse: allowMouse,
+      allowCombo: allowCombo,
+      conflictKeys: Array.isArray(it.conflictKeys) ? it.conflictKeys : []
+    });
+  }
+  function onHotkeyEvent(ev) {
+    if (!HK.active || !ev || ev.token !== HK.token) return;
+    if (ev.type === 'MC_HK_PREVIEW') {
+      if (HK.keysEl) HK.keysEl.textContent = ev.label ? ev.label : '\u7b49\u5f85\u6309\u952e\u2026';
+      return;
+    }
+    if (ev.type === 'MC_HK_REJECT') {
+      if (HK.errEl) HK.errEl.textContent = ev.reason || '\u8be5\u6309\u952e\u51b2\u7a81\uff0c\u8bf7\u91cd\u65b0\u6309\u952e';
+      if (HK.keysEl) HK.keysEl.textContent = '\u8bf7\u91cd\u65b0\u6309\u952e\u2026';
+      return;
+    }
+    if (ev.type === 'MC_HK_CANCEL') {
+      stopHotkeyCapture(false);
+      return;
+    }
+    if (ev.type === 'MC_HK_CAPTURED') {
+      var m = findMod(HK.guid);
+      var gi = HK.gi, ii = HK.ii;
+      var val = String(ev.value || 'None');
+      stopHotkeyCapture(false);
+      if (!m) return;
+      var it = itemOf(m, gi, ii);
+      if (!it) return;
+      it.v = val;
+      sendSet(m, it, val);
+      renderCfg(true);
+      toast('\u5df2\u4fdd\u5b58\uff1a' + m.name + ' \u00b7 ' + it.l + ' = ' + hkFormatLabel(val), it.b);
+      maybeReRenderVis(m);
+    }
   }
 
   function itemHtml(m, it, gi, ii, hideBadge) {
@@ -4369,6 +4515,26 @@
         maybeReRenderVis(m);
         return;
       }
+      /* 通用快捷键录制 / 清空 */
+      var hks = t.closest('[data-act="hk-start"]');
+      if (hks) {
+        var hgi = +hks.getAttribute('data-g'), hii = +hks.getAttribute('data-i');
+        var hit = itemOf(m, hgi, hii);
+        if (hit) startHotkeyCapture(m, hit, hgi, hii);
+        return;
+      }
+      var hkc = t.closest('[data-act="hk-clear"]');
+      if (hkc) {
+        var cgi = +hkc.getAttribute('data-g'), cii = +hkc.getAttribute('data-i');
+        var cit = itemOf(m, cgi, cii);
+        if (!cit) return;
+        cit.v = 'None';
+        sendSet(m, cit, 'None');
+        renderCfg(true);
+        toast('\u5df2\u6e05\u7a7a\uff1a' + m.name + ' \u00b7 ' + cit.l, cit.b);
+        maybeReRenderVis(m);
+        return;
+      }
       /* 覆盖清单 dd 下拉：开/关（切换时先全局关再按需开，保证同时只有一个弹出层） */
       var ddt = t.closest('[data-act="ovr-dd-toggle"]');
       if (ddt) {
@@ -4983,6 +5149,10 @@
 
   window.__mcEvent = function (event) {
     window.__mcLastEvent = event;
+    if (event && (event.type === 'MC_HK_PREVIEW' || event.type === 'MC_HK_CAPTURED'
+      || event.type === 'MC_HK_CANCEL' || event.type === 'MC_HK_REJECT')) {
+      onHotkeyEvent(event);
+    }
     if (event && event.type === 'MC_SET_FAIL') {
       toast('\u4fdd\u5b58\u5931\u8d25\uff1a' + (event.k || '?'), null, true, event.err);
     }
@@ -5099,6 +5269,7 @@
   };
   window.__mcClose = function () {
     if (!S.root) return;
+    stopHotkeyCapture(false);
     var el = S.root;
     S.root = null; S.side = S.sideCtrl = S.sideFoot = S.seg = S.stFlt = S.searchIn = S.searchClr = S.cfg = S.sub = S.toastEl = null;
     S.patchBtn = null;
@@ -5121,6 +5292,7 @@
   window.__mcEsc = function (e) {
     if (e && e.key !== 'Escape') return;
     if (!S.root) return;
+    if (HK.active) { if (e) { e.preventDefault(); e.stopPropagation(); } return; }
     /* v2 任务 7（裁定 1）：弹窗开着时 ESC 先关弹窗 → 再关打开的下拉弹层 → 最后才关面板 */
     if (modalOpen()) { closeModal(); return; }
     if (hasOpenDd()) { closeAllOvrDd(); return; }
@@ -5148,6 +5320,7 @@
         && S.host.defaultView.frameElement && S.host.defaultView.frameElement.isConnected);
     } catch (e) { alive = false; }
     if (alive) return;
+    stopHotkeyCapture(false);
     S.root = null; S.side = S.sideCtrl = S.sideFoot = S.seg = S.stFlt = S.searchIn = S.searchClr = S.cfg = S.sub = S.toastEl = null;
     S.patchBtn = null;
     S.pendEl = null; S.pendTx = null; S.mbg = null; S.mdl = null; S.mdlRepoKey = null; // v2 任务 7/8
